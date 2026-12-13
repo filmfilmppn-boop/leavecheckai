@@ -1,4 +1,4 @@
-html_code = '''<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="UTF-8">
@@ -98,6 +98,13 @@ html_code = '''<!DOCTYPE html>
       lng: 100.614368
     };
 
+    // Helper: Safely refresh Lucide icons
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
     function getDateStr(offsetDays = 0) {
       const d = new Date();
       d.setDate(d.getDate() + offsetDays);
@@ -120,6 +127,7 @@ html_code = '''<!DOCTYPE html>
       return `วัน${days[dateObj.getDay()]}ที่ ${dateObj.getDate()} ${months[dateObj.getMonth()]} พ.ศ. ${dateObj.getFullYear() + 543}`;
     }
 
+    // Haversine formula to compute distance in meters between two coordinates
     function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const toRad = deg => (deg * Math.PI) / 180;
@@ -159,7 +167,7 @@ html_code = '''<!DOCTYPE html>
         input.type = 'password';
         if (icon) icon.setAttribute('data-lucide', 'eye');
       }
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function compressImageFile(file, maxWidth = 420) {
@@ -297,7 +305,7 @@ html_code = '''<!DOCTYPE html>
         <p class="text-sm font-medium leading-snug">${esc(message)}</p>
       `;
       container.appendChild(el);
-      lucide.createIcons({ attrs: { class: 'w-5 h-5 shrink-0' } });
+      refreshIcons();
 
       setTimeout(() => {
         el.style.opacity = '0';
@@ -317,7 +325,7 @@ html_code = '''<!DOCTYPE html>
       root.classList.remove('hidden');
       root.classList.add('flex');
       root.onclick = closeModal;
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function closeModal() {
@@ -354,84 +362,6 @@ html_code = '''<!DOCTYPE html>
     /* ==========================================================================
        4. AUTHENTICATION, FORGOT PASSWORD & ADMIN VERIFICATION
        ========================================================================== */
-    function openAdminPasswordModal() {
-      const hasAdmin = DB.users.some(u => u.role === 'admin');
-      if (!hasAdmin) {
-        showToast('ยังไม่มีบัญชีหัวหน้างาน / HR ในระบบ กรุณาลงทะเบียนสิทธิ์ Admin ก่อน', 'warning');
-        return;
-      }
-      openModal(`
-        <div id="admin-pwd-box" class="p-6">
-          <div class="flex items-start justify-between mb-4">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-                <i data-lucide="shield-alert" class="w-6 h-6"></i>
-              </div>
-              <div>
-                <h3 class="text-lg font-bold text-slate-900">ยืนยันรหัสผ่านหัวหน้างาน / HR</h3>
-                <p class="text-xs text-slate-500">กรุณากรอกรหัสผ่านผู้ดูแลระบบเพื่อเข้าถึงเมนู HR</p>
-              </div>
-            </div>
-            <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
-          </div>
-
-          <form onsubmit="verifyAdminPassword(event)" class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1.5">รหัสผ่านหัวหน้างาน (Admin Password)</label>
-              <div class="relative">
-                <input id="admin-pwd-input" type="password" required autocomplete="off" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ..." class="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                <button type="button" onclick="togglePasswordVisibility('admin-pwd-input', 'admin-pwd-eye')" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600" title="แสดง/ซ่อนรหัสผ่าน">
-                  <i id="admin-pwd-eye" data-lucide="eye" class="w-4 h-4"></i>
-                </button>
-              </div>
-              <p id="admin-pwd-error" class="hidden text-xs font-medium text-rose-600 mt-1.5 flex items-center gap-1">
-                <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง
-              </p>
-            </div>
-
-            <div class="flex justify-end gap-2 pt-1">
-              <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">ยกเลิก</button>
-              <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm flex items-center gap-1.5 transition">
-                <i data-lucide="unlock" class="w-4 h-4"></i> ยืนยันเข้าสู่ระบบ HR
-              </button>
-            </div>
-          </form>
-        </div>
-      `);
-      setTimeout(() => document.getElementById('admin-pwd-input')?.focus(), 80);
-    }
-
-    function verifyAdminPassword(e) {
-      e.preventDefault();
-      const inputEl = document.getElementById('admin-pwd-input');
-      const errEl = document.getElementById('admin-pwd-error');
-      const boxEl = document.getElementById('admin-pwd-box');
-      const entered = inputEl.value;
-      const validPwd = DB.settings.adminPassword;
-
-      const adminUser = DB.users.find(u => u.role === 'admin' && (u.password === entered || (validPwd && entered === validPwd)));
-
-      if (!adminUser) {
-        errEl.classList.remove('hidden');
-        inputEl.classList.add('border-rose-500', 'ring-2', 'ring-rose-200');
-        boxEl.classList.remove('animate-shake');
-        void boxEl.offsetWidth;
-        boxEl.classList.add('animate-shake');
-        inputEl.value = '';
-        inputEl.focus();
-        showToast('รหัสผ่านหัวหน้างานไม่ถูกต้อง!', 'error');
-        return;
-      }
-
-      stopCameraStream();
-      isAdminUnlocked = true;
-      currentUser = adminUser;
-      activeTab = 'dashboard';
-      closeModal();
-      showToast(`ยืนยันสิทธิ์สำเร็จ! ยินดีต้อนรับคุณ ${currentUser.name}`, 'success');
-      renderApp();
-    }
-
     function openForgotPasswordModal() {
       const prefillEmail = document.getElementById('login-email')?.value.trim() || '';
       openModal(`
@@ -2179,7 +2109,7 @@ html_code = '''<!DOCTYPE html>
     function initDashboardCharts() {
       const weeklyCanvas = document.getElementById('weeklyChart');
       const todayCanvas = document.getElementById('todayChart');
-      if (!weeklyCanvas || !todayCanvas) return;
+      if (!weeklyCanvas || !todayCanvas || typeof window.Chart === 'undefined') return;
 
       if (chartInstances.weekly) chartInstances.weekly.destroy();
       if (chartInstances.today) chartInstances.today.destroy();
@@ -2386,7 +2316,7 @@ html_code = '''<!DOCTYPE html>
       } else {
         appEl.innerHTML = renderMainShell();
       }
-      lucide.createIcons();
+      refreshIcons();
 
       if (currentUser && currentUser.role === 'admin' && activeTab === 'dashboard') {
         initDashboardCharts();
@@ -2402,4 +2332,3 @@ html_code = '''<!DOCTYPE html>
   </script>
 </body>
 </html>
-
