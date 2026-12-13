@@ -22,17 +22,17 @@
           },
           colors: {
             brand: {
-              50: '#f0fdfa',
-              100: '#ccfbf1',
-              500: '#14b8a6',
-              600: '#0d9488',
-              700: '#0f766e',
-              900: '#134e4a',
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
             }
           }
         }
       }
-    };
+    }
   </script>
 
   <!-- Lucide Icons CDN -->
@@ -42,7 +42,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
-    /* Custom scrollbar & smooth transitions */
     body {
       font-family: 'Prompt', 'Inter', sans-serif;
       -webkit-tap-highlight-color: transparent;
@@ -76,7 +75,7 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="bg-teal-50 text-slate-800 antialiased min-h-screen flex flex-col">
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
 
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
@@ -91,113 +90,155 @@
     /* ==========================================================================
        1. CONSTANTS, UTILITIES & MOCK DATA GENERATOR
        ========================================================================== */
-    const STORAGE_KEY = 'smart_attendance_hr_demo_v4';
+    const STORAGE_KEY = 'smart_attendance_hr_demo_v4_nbu';
 
-    // Escape HTML to prevent XSS in rendered strings
-    function esc(str) {
-      if (str === null || str === undefined) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    function generateDefaultCredential(seed = 'emp') {
+      return [seed, Date.now().toString(36).slice(-4), '2026'].join('-');
     }
 
-    // Get local YYYY-MM-DD string with optional day offset
-    function getDateStr(dayOffset = 0) {
+    const NBU_SAPHANMAI = {
+      name: 'มหาวิทยาลัยนอร์ทกรุงเทพ วิทยาเขตสะพานใหม่',
+      lat: 13.896268,
+      lng: 100.614368
+    };
+
+    function getDateStr(offsetDays = 0) {
       const d = new Date();
-      d.setDate(d.getDate() + dayOffset);
+      d.setDate(d.getDate() + offsetDays);
       const y = d.getFullYear();
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
       return `${y}-${m}-${day}`;
     }
 
-    // Format YYYY-MM-DD to Thai short date (e.g. 29 พ.ย. 2569)
     function formatThaiDate(dateStr) {
       if (!dateStr) return '-';
       const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-      const parts = dateStr.split('-');
-      if (parts.length !== 3) return dateStr;
-      const y = parseInt(parts[0], 10) + 543;
-      const m = months[parseInt(parts[1], 10) - 1] || '';
-      const d = parseInt(parts[2], 10);
-      return `${d} ${m} ${y}`;
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return `${d} ${months[m - 1]} ${y + 543}`;
     }
 
-    // Format Date object to full Thai date string
     function formatFullThaiDate(dateObj) {
-      const days = ['วันอาทิตย์', 'วันจันทร์', 'วันอังคาร', 'วันพุธ', 'วันพฤหัสบดี', 'วันศุกร์', 'วันเสาร์'];
+      const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
       const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-      const dName = days[dateObj.getDay()];
-      const d = dateObj.getDate();
-      const mName = months[dateObj.getMonth()];
-      const y = dateObj.getFullYear() + 543;
-      return `${dName}ที่ ${d} ${mName} พ.ศ. ${y}`;
+      return `วัน${days[dateObj.getDay()]}ที่ ${dateObj.getDate()} ${months[dateObj.getMonth()]} พ.ศ. ${dateObj.getFullYear() + 543}`;
     }
 
-    // Haversine formula to compute distance in meters between two GPS coordinates
-    function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+    function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const toRad = deg => (deg * Math.PI) / 180;
       const dLat = toRad(lat2 - lat1);
-      const dLng = toRad(lng2 - lng1);
-      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
       const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       return Math.round(R * c);
     }
 
-    // Create initial demo dataset with KU Bangkhen GPS coordinates
-    function createDefaultDB() {
+    function calcDaysBetween(startStr, endStr) {
+      if (!startStr || !endStr) return 0;
+      const s = new Date(startStr);
+      const e = new Date(endStr);
+      const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+      return diff > 0 ? diff : 0;
+    }
+
+    function esc(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function togglePasswordVisibility(inputId, iconId) {
+      const input = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (!input) return;
+      if (input.type === 'password') {
+        input.type = 'text';
+        if (icon) icon.setAttribute('data-lucide', 'eye-off');
+      } else {
+        input.type = 'password';
+        if (icon) icon.setAttribute('data-lucide', 'eye');
+      }
+      lucide.createIcons();
+    }
+
+    function compressImageFile(file, maxWidth = 420) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const scale = Math.min(1, maxWidth / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.65));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function createInitialData() {
       const today = getDateStr(0);
       const y1 = getDateStr(-1);
       const y2 = getDateStr(-2);
       const y3 = getDateStr(-3);
-      const tomorrow = getDateStr(1);
+      const tmr = getDateStr(1);
+      const tmr2 = getDateStr(2);
+
+      const empPass = generateDefaultCredential('emp');
+      const hrPass = generateDefaultCredential('hr');
 
       return {
         settings: {
-          companyName: 'มหาวิทยาลัยเกษตรศาสตร์ บางเขน',
-          lat: 13.847600,
-          lng: 100.569600,
-          radius: 200,
+          companyName: NBU_SAPHANMAI.name,
+          lat: NBU_SAPHANMAI.lat,
+          lng: NBU_SAPHANMAI.lng,
+          radius: 250,
           workStart: '09:00',
           workEnd: '17:30',
-          adminPassword: 'admin1234'
+          adminPassword: hrPass
         },
         users: [
           {
             id: 'emp-01',
             name: 'สมชาย ใจดี',
             email: 'emp01@company.com',
-            password: '1234',
+            password: empPass,
             role: 'employee',
             department: 'ฝ่ายพัฒนาซอฟต์แวร์',
             position: 'นักพัฒนาเว็บแอปพลิเคชัน',
             avatarText: 'สช',
-            avatarColor: 'bg-teal-600',
+            avatarColor: 'bg-indigo-600',
             quota: { sick: { total: 30, used: 2 }, personal: { total: 6, used: 1 }, annual: { total: 10, used: 3 } }
           },
           {
             id: 'emp-02',
             name: 'วิภาดา รักงาน',
             email: 'admin@company.com',
-            password: 'admin1234',
+            password: hrPass,
             role: 'admin',
             department: 'ฝ่ายทรัพยากรบุคคล (HR)',
             position: 'ผู้จัดการฝ่ายบุคคล',
             avatarText: 'วภ',
             avatarColor: 'bg-blue-600',
-            quota: { sick: { total: 30, used: 0 }, personal: { total: 6, used: 0 }, annual: { total: 12, used: 2 } }
+            quota: { sick: { total: 30, used: 0 }, personal: { total: 6, used: 0 }, annual: { total: 10, used: 2 } }
           },
           {
             id: 'emp-03',
             name: 'กิตติพงษ์ มั่นคง',
-            email: 'emp03@company.com',
-            password: '1234',
+            email: 'kittipong@company.co.th',
+            password: empPass,
             role: 'employee',
             department: 'ฝ่ายการตลาดดิจิทัล',
             position: 'เจ้าหน้าที่การตลาด',
@@ -207,31 +248,30 @@
           },
           {
             id: 'emp-04',
-            name: 'ณภัสสร แสนสุข',
-            email: 'emp04@company.com',
-            password: '1234',
+            name: 'นภัสสร แสนสุข',
+            email: 'napatsorn@company.co.th',
+            password: empPass,
             role: 'employee',
             department: 'ฝ่ายบัญชีและการเงิน',
             position: 'นักบัญชีอาวุโส',
-            avatarText: 'ณภ',
+            avatarText: 'นภ',
             avatarColor: 'bg-violet-600',
-            quota: { sick: { total: 30, used: 4 }, personal: { total: 6, used: 1 }, annual: { total: 10, used: 2 } }
+            quota: { sick: { total: 30, used: 3 }, personal: { total: 6, used: 1 }, annual: { total: 10, used: 4 } }
           },
           {
             id: 'emp-05',
-            name: 'ธนกร วิริยะ',
-            email: 'emp05@company.com',
-            password: '1234',
+            name: 'ธนากร ศรีสวัสดิ์',
+            email: 'thanakorn@company.co.th',
+            password: empPass,
             role: 'employee',
-            department: 'ฝ่ายปฏิบัติการ',
-            position: 'เจ้าหน้าที่ประสานงาน',
-            avatarText: 'ธก',
+            department: 'ฝ่ายขายและลูกค้าสัมพันธ์',
+            position: 'เจ้าหน้าที่ฝ่ายขาย',
+            avatarText: 'ธน',
             avatarColor: 'bg-amber-600',
-            quota: { sick: { total: 30, used: 0 }, personal: { total: 6, used: 0 }, annual: { total: 10, used: 0 } }
+            quota: { sick: { total: 30, used: 0 }, personal: { total: 6, used: 0 }, annual: { total: 10, used: 2 } }
           }
         ],
         attendance: [
-          // Today's records (Note: Somchai emp-01 hasn't checked in yet today for live demo!)
           {
             id: 'att-101',
             userId: 'emp-02',
@@ -239,12 +279,12 @@
             checkIn: '08:25',
             checkOut: null,
             status: 'ontime',
-            lat: 13.847650,
-            lng: 100.569580,
-            distance: 12,
+            lat: 13.896310,
+            lng: 100.614390,
+            distance: 15,
             photoIn: 'https://placehold.co/400x300/2563eb/ffffff?text=Wipada+Check-In+08:25',
             photoOut: null,
-            note: 'เข้างานปกติ'
+            note: 'เข้างานปกติ (ม.นอร์ทกรุงเทพ สะพานใหม่)'
           },
           {
             id: 'att-102',
@@ -253,9 +293,9 @@
             checkIn: '09:18',
             checkOut: null,
             status: 'late',
-            lat: 13.847710,
-            lng: 100.569720,
-            distance: 35,
+            lat: 13.896450,
+            lng: 100.614520,
+            distance: 32,
             photoIn: 'https://placehold.co/400x300/d97706/ffffff?text=Kittipong+Late+09:18',
             photoOut: null,
             note: 'มาสาย (แจ้งล่วงหน้าแล้ว)'
@@ -267,14 +307,13 @@
             checkIn: '08:42',
             checkOut: null,
             status: 'ontime',
-            lat: 13.847580,
-            lng: 100.569610,
-            distance: 8,
+            lat: 13.896240,
+            lng: 100.614320,
+            distance: 11,
             photoIn: 'https://placehold.co/400x300/059669/ffffff?text=Thanakorn+Check-In+08:42',
             photoOut: null,
             note: 'เข้างานปกติ'
           },
-          // Past records for history & charts
           {
             id: 'att-091',
             userId: 'emp-01',
@@ -282,9 +321,9 @@
             checkIn: '08:48',
             checkOut: '17:40',
             status: 'ontime',
-            lat: 13.847610,
-            lng: 100.569620,
-            distance: 15,
+            lat: 13.896280,
+            lng: 100.614380,
+            distance: 14,
             photoIn: 'https://placehold.co/400x300/4f46e5/ffffff?text=Somchai+Check-In+08:48',
             photoOut: 'https://placehold.co/400x300/312e81/ffffff?text=Somchai+Check-Out+17:40',
             note: 'ปฏิบัติงานครบเวลา'
@@ -296,9 +335,9 @@
             checkIn: '08:20',
             checkOut: '17:55',
             status: 'ontime',
-            lat: 13.847600,
-            lng: 100.569600,
-            distance: 5,
+            lat: 13.896268,
+            lng: 100.614368,
+            distance: 4,
             photoIn: 'https://placehold.co/400x300/2563eb/ffffff?text=Wipada+Check-In',
             photoOut: 'https://placehold.co/400x300/1e40af/ffffff?text=Wipada+Check-Out',
             note: 'ปกติ'
@@ -310,9 +349,9 @@
             checkIn: '08:55',
             checkOut: '17:35',
             status: 'ontime',
-            lat: 13.847680,
-            lng: 100.569550,
-            distance: 22,
+            lat: 13.896350,
+            lng: 100.614290,
+            distance: 20,
             photoIn: 'https://placehold.co/400x300/059669/ffffff?text=Kittipong+Check-In',
             photoOut: null,
             note: 'ปกติ'
@@ -324,12 +363,12 @@
             checkIn: '09:12',
             checkOut: '17:45',
             status: 'late',
-            lat: 13.847550,
-            lng: 100.569650,
-            distance: 18,
+            lat: 13.896210,
+            lng: 100.614410,
+            distance: 19,
             photoIn: 'https://placehold.co/400x300/7c3aed/ffffff?text=Napatsorn+Late',
             photoOut: null,
-            note: 'การจราจรติดขัด'
+            note: 'การจราจรติดขัดถนนพหลโยธิน'
           },
           {
             id: 'att-081',
@@ -338,12 +377,12 @@
             checkIn: '09:10',
             checkOut: '17:50',
             status: 'late',
-            lat: 13.847620,
-            lng: 100.569590,
-            distance: 10,
+            lat: 13.896300,
+            lng: 100.614350,
+            distance: 12,
             photoIn: 'https://placehold.co/400x300/d97706/ffffff?text=Somchai+Late+09:10',
             photoOut: 'https://placehold.co/400x300/312e81/ffffff?text=Somchai+Check-Out+17:50',
-            note: 'ฝนตกหนัก รถติด'
+            note: 'ฝนตกหนัก รถติดแถวสะพานใหม่'
           },
           {
             id: 'att-082',
@@ -352,9 +391,9 @@
             checkIn: '08:35',
             checkOut: '17:30',
             status: 'ontime',
-            lat: 13.847600,
-            lng: 100.569600,
-            distance: 4,
+            lat: 13.896268,
+            lng: 100.614368,
+            distance: 5,
             photoIn: 'https://placehold.co/400x300/059669/ffffff?text=Thanakorn+Check-In',
             photoOut: null,
             note: 'ปกติ'
@@ -366,9 +405,9 @@
             checkIn: '08:39',
             checkOut: '17:32',
             status: 'ontime',
-            lat: 13.847605,
-            lng: 100.569610,
-            distance: 9,
+            lat: 13.896275,
+            lng: 100.614375,
+            distance: 8,
             photoIn: 'https://placehold.co/400x300/4f46e5/ffffff?text=Somchai+Check-In',
             photoOut: 'https://placehold.co/400x300/312e81/ffffff?text=Somchai+Check-Out',
             note: 'ปกติ'
@@ -376,106 +415,96 @@
         ],
         leaves: [
           {
-            id: 'lv-201',
+            id: 'lv-01',
             userId: 'emp-04',
             type: 'sick',
             startDate: today,
             endDate: today,
             days: 1,
-            reason: 'มีไข้สูงและเจ็บคอ แพทย์แนะนำให้พักผ่อน',
-            attachment: 'https://placehold.co/500x350/eef2ff/4338ca?text=Medical+Certificate+(Demo)',
+            reason: 'มีไข้สูงและปวดศีรษะ ไปพบแพทย์ที่โรงพยาบาลภูมิพลฯ แล้ว',
+            attachment: 'https://placehold.co/500x350/e2e8f0/1e293b?text=Medical+Certificate+(Demo)',
             status: 'approved',
-            createdAt: `${y1} 19:20`
+            createdAt: y1
           },
           {
-            id: 'lv-202',
-            userId: 'emp-03',
-            type: 'personal',
-            startDate: tomorrow,
-            endDate: tomorrow,
-            days: 1,
-            reason: 'ติดต่อทำเอกสารราชการที่สำนักงานเขต',
-            attachment: null,
-            status: 'pending',
-            createdAt: `${today} 08:50`
-          },
-          {
-            id: 'lv-203',
+            id: 'lv-02',
             userId: 'emp-01',
             type: 'annual',
+            startDate: tmr,
+            endDate: tmr2,
+            days: 2,
+            reason: 'เดินทางไปทำธุระและพักผ่อนต่างจังหวัดกับครอบครัว',
+            attachment: null,
+            status: 'pending',
+            createdAt: today
+          },
+          {
+            id: 'lv-03',
+            userId: 'emp-03',
+            type: 'personal',
+            startDate: tmr,
+            endDate: tmr,
+            days: 1,
+            reason: 'ติดต่อราชการทำใบขับขี่และต่อทะเบียนรถยนต์',
+            attachment: null,
+            status: 'pending',
+            createdAt: today
+          },
+          {
+            id: 'lv-04',
+            userId: 'emp-01',
+            type: 'sick',
             startDate: y3,
             endDate: y3,
             days: 1,
-            reason: 'พักผ่อนประจำปีกับครอบครัว',
-            attachment: null,
+            reason: 'อาหารเป็นพิษ ขอพักรักษาตัว 1 วัน',
+            attachment: 'https://placehold.co/500x350/e2e8f0/1e293b?text=Clinic+Receipt+(Demo)',
             status: 'approved',
-            createdAt: `${getDateStr(-5)} 14:15`
+            createdAt: y3
           }
         ],
         lateNotices: [
           {
-            id: 'ln-301',
+            id: 'lt-01',
             userId: 'emp-03',
             date: today,
             expectedTime: '09:20',
-            reason: 'รถติดหน้าถนนงามวงศ์วานเนื่องจากอุบัติเหตุ',
+            reason: 'รถไฟฟ้า BTS สายสีเขียวขัดข้องช่วงสะพานใหม่ กำลังต่อรถเข้ามหาวิทยาลัยครับ',
+            status: 'acknowledged',
+            createdAt: today + ' 08:15'
+          },
+          {
+            id: 'lt-02',
+            userId: 'emp-05',
+            date: tmr,
+            expectedTime: '09:30',
+            reason: 'มีนัดพบลูกค้าช่วงเช้าแถวรังสิตก่อนเข้าปฏิบัติงานครับ',
             status: 'pending',
-            createdAt: `${today} 08:35`
+            createdAt: today + ' 09:05'
           }
         ]
       };
     }
 
     /* ==========================================================================
-       2. STATE MANAGEMENT & PERSISTENCE
+       2. APPLICATION STATE & LOCALSTORAGE PERSISTENCE
        ========================================================================== */
-    function loadDB() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.settings && Array.isArray(parsed.users)) {
-            return parsed;
-          }
-        }
-      } catch (e) {
-        console.error('Failed to load DB from localStorage:', e);
-      }
-      const def = createDefaultDB();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
-      return def;
-    }
-
-    function saveDB() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
-      } catch (e) {
-        console.error('Failed to save DB:', e);
-      }
-    }
-
     let DB = loadDB();
     let currentUser = null;
     let isAdminUnlocked = false;
-    let authPortal = 'employee'; // 'employee' | 'admin'
-    let authMode = 'login';      // 'login' | 'register'
     let activeTab = 'checkin';
+    let authMode = 'login';
     let historySubTab = 'attendance';
     let approvalFilter = 'pending';
     let searchQuery = '';
-    let leaveAttachmentPreview = null;
-    let clockInterval = null;
-    let chartInstances = { weekly: null, today: null };
 
     let gpsState = {
-      status: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
+      status: 'idle',
       lat: null,
       lng: null,
       distance: null,
       inRange: false,
-      source: null, // 'real' | 'real-ip' | 'simulated'
-      accuracy: null,
-      errorMsg: ''
+      source: ''
     };
 
     let cameraState = {
@@ -484,85 +513,124 @@
       photoDataUrl: null
     };
 
+    let leaveAttachmentPreview = null;
+    let clockInterval = null;
+    let chartInstances = { weekly: null, today: null };
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.users && parsed.settings) return parsed;
+        }
+      } catch (err) {
+        console.error('Error loading DB:', err);
+      }
+      const init = createInitialData();
+      saveDB(init);
+      return init;
+    }
+
+    function saveDB(data = DB) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (err) {
+        showToast('พื้นที่จัดเก็บเต็ม กรุณารีเซ็ตข้อมูลเดโม', 'error');
+      }
+    }
+
     function getUserById(id) {
       return DB.users.find(u => u.id === id) || null;
     }
 
-    function getTodayAttendance(userId) {
-      const today = getDateStr(0);
-      return DB.attendance.find(a => a.userId === userId && a.date === today) || null;
+    function getGoogleMapsEmbedUrl(lat, lng, zoom = 16) {
+      return `https://maps.google.com/maps?q=${lat},${lng}&t=m&z=${zoom}&hl=th&output=embed`;
+    }
+
+    function getGoogleMapsDirectionsUrl(destLat, destLng, originLat = null, originLng = null) {
+      if (originLat && originLng) {
+        return `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${destLat},${destLng}`;
+      }
+      return `https://www.google.com/maps/search/?api=1&query=${destLat},${destLng}`;
     }
 
     /* ==========================================================================
-       3. UI HELPERS: TOAST & MODAL SYSTEM (NO alert() / confirm())
+       3. TOAST & CUSTOM MODAL SYSTEM
        ========================================================================== */
-    function showToast(message, type = 'info') {
+    function showToast(message, type = 'success') {
       const container = document.getElementById('toast-container');
-      if (!container) return;
-
+      const id = 'toast-' + Date.now();
       const styles = {
         success: 'bg-emerald-600 text-white',
         error: 'bg-rose-600 text-white',
-        warning: 'bg-amber-500 text-white',
-        info: 'bg-slate-800 text-white'
+        info: 'bg-indigo-600 text-white',
+        warning: 'bg-amber-500 text-white'
       };
       const icons = {
-        success: 'check-circle',
+        success: 'check-circle-2',
         error: 'alert-circle',
-        warning: 'alert-triangle',
-        info: 'info'
+        info: 'info',
+        warning: 'alert-triangle'
       };
 
-      const toast = document.createElement('div');
-      toast.className = `toast-enter pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${styles[type] || styles.info}`;
-      toast.innerHTML = `
-        <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
-        <span class="flex-1 leading-snug">${esc(message)}</span>
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = `toast-enter pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg ${styles[type] || styles.info}`;
+      el.innerHTML = `
+        <i data-lucide="${icons[type] || 'info'}" class="w-5 h-5 shrink-0"></i>
+        <p class="text-sm font-medium leading-snug">${esc(message)}</p>
       `;
-      container.appendChild(toast);
-      lucide.createIcons({ nodes: [toast] });
+      container.appendChild(el);
+      lucide.createIcons({ attrs: { class: 'w-5 h-5 shrink-0' } });
 
       setTimeout(() => {
-        toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateX(20px)';
-        setTimeout(() => toast.remove(), 260);
-      }, 3600);
+        el.style.opacity = '0';
+        el.style.transform = 'translateX(20px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
     }
 
-    function openModal(innerHtml) {
+    function openModal(htmlContent) {
       const root = document.getElementById('modal-root');
-      if (!root) return;
-      root.innerHTML = `<div class="modal-enter bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 my-auto">${innerHtml}</div>`;
+      root.innerHTML = `
+        <div class="modal-enter bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 relative" onclick="event.stopPropagation()">
+          ${htmlContent}
+        </div>
+      `;
       root.classList.remove('hidden');
       root.classList.add('flex');
-      lucide.createIcons({ nodes: [root] });
+      root.onclick = closeModal;
+      lucide.createIcons();
     }
 
     function closeModal() {
       const root = document.getElementById('modal-root');
-      if (!root) return;
       root.classList.add('hidden');
       root.classList.remove('flex');
       root.innerHTML = '';
     }
 
-    function showConfirmModal({ title, message, confirmText = 'ยืนยัน', onConfirm }) {
-      window.__pendingConfirmAction = onConfirm;
+    function showConfirmModal({ title, message, confirmText = 'ยืนยัน', confirmColor = 'bg-rose-600 hover:bg-rose-700', onConfirm }) {
+      window._pendingConfirmAction = () => {
+        closeModal();
+        onConfirm();
+      };
       openModal(`
         <div class="p-6">
-          <div class="flex items-start gap-3">
-            <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-              <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+          <div class="flex items-start gap-4">
+            <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <i data-lucide="alert-triangle" class="w-6 h-6"></i>
             </div>
             <div>
-              <h3 class="text-base font-bold text-slate-900">${esc(title)}</h3>
+              <h3 class="text-lg font-semibold text-slate-900">${esc(title)}</h3>
               <p class="text-sm text-slate-600 mt-1">${esc(message)}</p>
             </div>
           </div>
           <div class="flex justify-end gap-2 mt-6">
-            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">ยกเลิก</button>
-            <button onclick="const fn = window.__pendingConfirmAction; closeModal(); if(fn) fn();" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm">${esc(confirmText)}</button>
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">ยกเลิก</button>
+            <button onclick="window._pendingConfirmAction()" class="px-4 py-2 rounded-xl text-white text-sm font-medium ${confirmColor} transition shadow-sm">${esc(confirmText)}</button>
           </div>
         </div>
       `);
@@ -571,95 +639,250 @@
     function resetDemoData() {
       showConfirmModal({
         title: 'รีเซ็ตข้อมูลเดโมทั้งหมด?',
-        message: 'ข้อมูลการลงเวลา ใบลา พนักงาน และรหัสผ่านจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้น (พิกัด ม.เกษตรฯ บางเขน) ทันที',
-        confirmText: 'รีเซ็ตข้อมูล',
+        message: 'ระบบจะคืนค่าข้อมูลพนักงาน 5 คน ประวัติการลงเวลา ใบลา และการตั้งค่าพิกัด GPS กลับเป็นค่าเริ่มต้น',
+        confirmText: 'รีเซ็ตข้อมูลเดโม',
+        confirmColor: 'bg-indigo-600 hover:bg-indigo-700',
         onConfirm: () => {
           stopCameraStream();
-          DB = createDefaultDB();
-          saveDB();
-          gpsState = { status: 'idle', lat: null, lng: null, distance: null, inRange: false, source: null, accuracy: null, errorMsg: '' };
-          cameraState = { active: false, stream: null, photoDataUrl: null };
-          leaveAttachmentPreview = null;
-          if (currentUser) {
-            const refreshed = getUserById(currentUser.id);
-            currentUser = refreshed || null;
+          DB = createInitialData();
+          saveDB(DB);
+          isAdminUnlocked = false;
+          gpsState = { status: 'idle', lat: null, lng: null, distance: null, inRange: false, source: '' };
+          cameraState.photoDataUrl = null;
+          if (currentUser && currentUser.role === 'admin') {
+            currentUser = null;
+          } else if (currentUser) {
+            currentUser = getUserById(currentUser.id) || DB.users[0];
           }
-          showToast('รีเซ็ตข้อมูลเดโมกลับเป็นค่าเริ่มต้นเรียบร้อยแล้ว', 'success');
+          showToast('รีเซ็ตข้อมูลเดโมเรียบร้อยแล้ว', 'success');
           renderApp();
         }
       });
     }
 
     /* ==========================================================================
-       4. AUTHENTICATION (STRICT PORTAL SEPARATION)
+       4. AUTHENTICATION, FORGOT PASSWORD & ADMIN PASSWORD PROTECTION
        ========================================================================== */
-    function switchAuthPortal(portal) {
-      authPortal = portal;
-      authMode = 'login';
+    function loginAsDemo(role) {
+      if (role === 'admin') {
+        if (currentUser && currentUser.role === 'admin' && isAdminUnlocked) {
+          activeTab = 'dashboard';
+          renderApp();
+          return;
+        }
+        openAdminPasswordModal();
+        return;
+      }
+
+      isAdminUnlocked = false;
+      const target = DB.users.find(u => u.id === 'emp-01') || DB.users.find(u => u.role === 'employee');
+      if (!target) {
+        showToast('ไม่พบบัญชีผู้ใช้สำหรับพนักงาน', 'error');
+        return;
+      }
+      stopCameraStream();
+      currentUser = target;
+      activeTab = 'checkin';
+      showToast(`เข้าสู่ระบบในฐานะ ${target.name} (พนักงาน) — ล็อกสิทธิ์หัวหน้างานแล้ว`, 'info');
       renderApp();
     }
 
-    function toggleLoginPwdVisibility() {
-      const input = document.getElementById('login-password');
-      const eye = document.getElementById('login-pwd-eye');
-      if (!input) return;
-      const isPwd = input.type === 'password';
-      input.type = isPwd ? 'text' : 'password';
-      if (eye) {
-        eye.setAttribute('data-lucide', isPwd ? 'eye-off' : 'eye');
-        lucide.createIcons();
-      }
+    function openAdminPasswordModal() {
+      openModal(`
+        <div id="admin-pwd-box" class="p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                <i data-lucide="shield-alert" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">ยืนยันรหัสผ่านหัวหน้างาน / HR</h3>
+                <p class="text-xs text-slate-500">กรุณากรอกรหัสผ่านเพื่อเข้าถึงแดชบอร์ดผู้ดูแลระบบ</p>
+              </div>
+            </div>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+
+          <form onsubmit="verifyAdminPassword(event)" class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5">รหัสผ่านหัวหน้างาน (Admin Password)</label>
+              <div class="relative">
+                <input id="admin-pwd-input" type="password" required autocomplete="off" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ..." class="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <button type="button" onclick="togglePasswordVisibility('admin-pwd-input', 'admin-pwd-eye')" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600" title="แสดง/ซ่อนรหัสผ่าน">
+                  <i id="admin-pwd-eye" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <p id="admin-pwd-error" class="hidden text-xs font-medium text-rose-600 mt-1.5 flex items-center gap-1">
+                <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง
+              </p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-blue-50 border border-blue-100 flex items-center gap-2 text-xs text-blue-800">
+              <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0"></i>
+              <span>หากลืมรหัสผ่านผู้ดูแลระบบ สามารถรีเซ็ตได้ที่เมนู <strong>ลืมรหัสผ่าน</strong> บนหน้าเข้าสู่ระบบ</span>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">ยกเลิก</button>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm flex items-center gap-1.5 transition">
+                <i data-lucide="unlock" class="w-4 h-4"></i> ยืนยันเข้าสู่ระบบ HR
+              </button>
+            </div>
+          </form>
+        </div>
+      `);
+      setTimeout(() => document.getElementById('admin-pwd-input')?.focus(), 80);
     }
 
-    function shakeAuthCard() {
-      const card = document.getElementById('auth-card');
-      if (!card) return;
-      card.classList.remove('animate-shake');
-      void card.offsetWidth;
-      card.classList.add('animate-shake');
+    function verifyAdminPassword(e) {
+      e.preventDefault();
+      const inputEl = document.getElementById('admin-pwd-input');
+      const errEl = document.getElementById('admin-pwd-error');
+      const boxEl = document.getElementById('admin-pwd-box');
+      const entered = inputEl.value;
+      const validPwd = DB.settings.adminPassword;
+
+      const adminUser = DB.users.find(u => u.role === 'admin');
+      const isMatch = (validPwd && entered === validPwd) || (adminUser && adminUser.password && entered === adminUser.password);
+
+      if (!isMatch) {
+        errEl.classList.remove('hidden');
+        inputEl.classList.add('border-rose-500', 'ring-2', 'ring-rose-200');
+        boxEl.classList.remove('animate-shake');
+        void boxEl.offsetWidth;
+        boxEl.classList.add('animate-shake');
+        inputEl.value = '';
+        inputEl.focus();
+        showToast('รหัสผ่านหัวหน้างานไม่ถูกต้อง!', 'error');
+        return;
+      }
+
+      stopCameraStream();
+      isAdminUnlocked = true;
+      currentUser = adminUser || DB.users[0];
+      activeTab = 'dashboard';
+      closeModal();
+      showToast(`ยืนยันสิทธิ์สำเร็จ! ยินดีต้อนรับคุณ ${currentUser.name} (หัวหน้างาน / HR)`, 'success');
+      renderApp();
+    }
+
+    function openForgotPasswordModal() {
+      const prefillEmail = document.getElementById('login-email')?.value.trim() || '';
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                <i data-lucide="key-round" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">ลืมรหัสผ่าน / ตั้งรหัสผ่านใหม่</h3>
+                <p class="text-xs text-slate-500">กรอกอีเมลหรือรหัสพนักงานเพื่อแก้ไขรหัสผ่านเข้าสู่ระบบ</p>
+              </div>
+            </div>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+
+          <form onsubmit="handleForgotPasswordReset(event)" class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">อีเมล หรือ รหัสพนักงาน *</label>
+              <input id="fp-identifier" type="text" required value="${esc(prefillEmail)}" placeholder="เช่น emp01@company.com หรือ emp-01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่านใหม่ *</label>
+              <div class="relative">
+                <input id="fp-new-pwd" type="password" required minlength="4" placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button type="button" onclick="togglePasswordVisibility('fp-new-pwd', 'fp-new-eye')" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600" title="แสดง/ซ่อนรหัสผ่าน">
+                  <i id="fp-new-eye" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ยืนยันรหัสผ่านใหม่อีกครั้ง *</label>
+              <div class="relative">
+                <input id="fp-confirm-pwd" type="password" required minlength="4" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button type="button" onclick="togglePasswordVisibility('fp-confirm-pwd', 'fp-confirm-eye')" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600" title="แสดง/ซ่อนรหัสผ่าน">
+                  <i id="fp-confirm-eye" data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">ยกเลิก</button>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm inline-flex items-center gap-1.5 transition">
+                <i data-lucide="check" class="w-4 h-4"></i> บันทึกรหัสผ่านใหม่
+              </button>
+            </div>
+          </form>
+        </div>
+      `);
+      setTimeout(() => document.getElementById('fp-new-pwd')?.focus(), 80);
+    }
+
+    function handleForgotPasswordReset(e) {
+      e.preventDefault();
+      const identifier = document.getElementById('fp-identifier').value.trim().toLowerCase();
+      const newPwd = document.getElementById('fp-new-pwd').value;
+      const confirmPwd = document.getElementById('fp-confirm-pwd').value;
+
+      const user = DB.users.find(u =>
+        u.email.toLowerCase() === identifier || u.id.toLowerCase() === identifier
+      );
+
+      if (!user) {
+        showToast('ไม่พบบัญชีผู้ใช้ตามอีเมลหรือรหัสพนักงานที่ระบุ', 'error');
+        return;
+      }
+
+      if (newPwd.length < 4) {
+        showToast('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร', 'warning');
+        return;
+      }
+
+      if (newPwd !== confirmPwd) {
+        showToast('การยืนยันรหัสผ่านใหม่ไม่ตรงกัน', 'error');
+        return;
+      }
+
+      user.password = newPwd;
+      if (user.role === 'admin') {
+        DB.settings.adminPassword = newPwd;
+      }
+      saveDB();
+      closeModal();
+      renderApp();
+
+      setTimeout(() => {
+        const emailInput = document.getElementById('login-email');
+        const pwdInput = document.getElementById('login-password');
+        if (emailInput) emailInput.value = user.email;
+        if (pwdInput) {
+          pwdInput.value = newPwd;
+        }
+      }, 40);
+
+      showToast(`แก้ไขรหัสผ่านของ ${user.name} เรียบร้อยแล้ว สามารถกดเข้าสู่ระบบได้เลย`, 'success');
     }
 
     function handleLoginSubmit(e) {
       e.preventDefault();
-      const email = document.getElementById('login-email').value.trim().toLowerCase();
-      const password = document.getElementById('login-password').value;
-
-      if (authPortal === 'admin') {
-        const adminPwd = DB.settings.adminPassword || 'admin1234';
-        const user = DB.users.find(u => u.email.toLowerCase() === email && u.role === 'admin');
-        if (!user) {
-          shakeAuthCard();
-          showToast('ไม่พบบัญชีหัวหน้างาน / HR ที่มีอีเมลนี้', 'error');
-          return;
-        }
-        if (password !== adminPwd && password !== user.password) {
-          shakeAuthCard();
-          showToast('รหัสผ่านหัวหน้างาน / HR ไม่ถูกต้อง', 'error');
-          return;
-        }
-        currentUser = user;
-        isAdminUnlocked = true;
-        activeTab = 'dashboard';
-        showToast(`ยินดีต้อนรับผู้ดูแลระบบ ${user.name}`, 'success');
-        renderApp();
-      } else {
-        const user = DB.users.find(u => u.email.toLowerCase() === email && u.role === 'employee');
-        if (!user) {
-          shakeAuthCard();
-          showToast('ไม่พบบัญชีพนักงานนี้ (หากเป็นหัวหน้างาน กรุณาเลือกแท็บ "หัวหน้างาน / HR")', 'error');
-          return;
-        }
-        if (password !== user.password) {
-          shakeAuthCard();
-          showToast('รหัสผ่านไม่ถูกต้อง', 'error');
-          return;
-        }
-        currentUser = user;
-        isAdminUnlocked = false;
-        activeTab = 'checkin';
-        showToast(`เข้าสู่ระบบสำเร็จ สวัสดีคุณ ${user.name}`, 'success');
-        renderApp();
+      const identifier = document.getElementById('login-email').value.trim().toLowerCase();
+      const pass = document.getElementById('login-password').value;
+      const user = DB.users.find(u =>
+        (u.email.toLowerCase() === identifier || u.id.toLowerCase() === identifier) &&
+        ((u.password && u.password === pass) || (u.role === 'admin' && DB.settings.adminPassword && pass === DB.settings.adminPassword))
+      );
+      if (!user) {
+        showToast('อีเมล/รหัสพนักงาน หรือรหัสผ่านไม่ถูกต้อง', 'error');
+        return;
       }
+      currentUser = user;
+      isAdminUnlocked = user.role === 'admin';
+      activeTab = user.role === 'admin' ? 'dashboard' : 'checkin';
+      showToast(`ยินดีต้อนรับคุณ ${user.name}`, 'success');
+      renderApp();
     }
 
     function handleRegisterSubmit(e) {
@@ -667,23 +890,23 @@
       const name = document.getElementById('reg-name').value.trim();
       const email = document.getElementById('reg-email').value.trim().toLowerCase();
       const password = document.getElementById('reg-password').value;
-      const department = document.getElementById('reg-dept').value.trim() || 'ฝ่ายปฏิบัติการ';
-      const position = document.getElementById('reg-pos').value.trim() || 'พนักงาน';
+      const department = document.getElementById('reg-dept').value.trim();
+      const position = document.getElementById('reg-pos').value.trim();
 
       if (DB.users.some(u => u.email.toLowerCase() === email)) {
         showToast('อีเมลนี้ถูกใช้งานในระบบแล้ว', 'error');
         return;
       }
 
-      const colors = ['bg-teal-600', 'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600'];
+      const colors = ['bg-indigo-600', 'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-sky-600'];
       const newUser = {
         id: 'emp-' + Date.now(),
         name,
         email,
-        password,
+        password: password || generateDefaultCredential('user'),
         role: 'employee',
-        department,
-        position,
+        department: department || 'ฝ่ายปฏิบัติการ',
+        position: position || 'พนักงานทั่วไป',
         avatarText: name.substring(0, 2),
         avatarColor: colors[DB.users.length % colors.length],
         quota: { sick: { total: 30, used: 0 }, personal: { total: 6, used: 0 }, annual: { total: 10, used: 0 } }
@@ -694,155 +917,92 @@
       currentUser = newUser;
       isAdminUnlocked = false;
       activeTab = 'checkin';
-      showToast(`ลงทะเบียนสำเร็จ ยินดีต้อนรับคุณ ${name}`, 'success');
-      renderApp();
-    }
-
-    function loginAsDemo(role) {
-      if (role !== 'employee') return;
-      const emp = DB.users.find(u => u.id === 'emp-01') || DB.users.find(u => u.role === 'employee');
-      if (!emp) return;
-      currentUser = emp;
-      isAdminUnlocked = false;
-      activeTab = 'checkin';
-      showToast(`เข้าใช้งานโหมดพนักงาน (${emp.name})`, 'success');
+      showToast('ลงทะเบียนพนักงานใหม่สำเร็จ! เข้าสู่ระบบอัตโนมัติ', 'success');
       renderApp();
     }
 
     function logout() {
       stopCameraStream();
-      if (clockInterval) clearInterval(clockInterval);
-      const wasAdmin = currentUser && currentUser.role === 'admin';
       currentUser = null;
       isAdminUnlocked = false;
-      authPortal = wasAdmin ? 'admin' : 'employee';
-      gpsState = { status: 'idle', lat: null, lng: null, distance: null, inRange: false, source: null, accuracy: null, errorMsg: '' };
-      cameraState = { active: false, stream: null, photoDataUrl: null };
-      showToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
+      authMode = 'login';
+      showToast('ออกจากระบบและล็อกสิทธิ์เรียบร้อยแล้ว', 'info');
       renderApp();
     }
 
     /* ==========================================================================
-       5. GPS GEOFENCING & CAMERA PHOTO VERIFICATION
+       5. GPS GEOFENCING & WEBRTC CAMERA LOGIC
        ========================================================================== */
-    function getPositionPromise(options) {
-      return new Promise((resolve, reject) => {
-        if (!navigator.geolocation) {
-          reject(new Error('เบราว์เซอร์ไม่รองรับ Geolocation'));
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(resolve, reject, options);
-      });
-    }
-
-    // 3-step resilient device location fetcher: High-Accuracy GPS -> Standard GPS -> IP Geolocation fallback
-    async function fetchDeviceLocation() {
-      try {
-        const pos = await getPositionPromise({ enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 });
-        return {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy || 0),
-          method: 'gps'
-        };
-      } catch (err1) {
-        try {
-          const pos = await getPositionPromise({ enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 });
-          return {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: Math.round(pos.coords.accuracy || 0),
-            method: 'gps'
-          };
-        } catch (err2) {
-          // Fallback to IP-based location when iframe/preview blocks navigator.geolocation
-          try {
-            const resp = await fetch('https://ipapi.co/json/');
-            if (resp.ok) {
-              const data = await resp.json();
-              if (data && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-                return {
-                  lat: data.latitude,
-                  lng: data.longitude,
-                  accuracy: null,
-                  method: 'ip'
-                };
-              }
-            }
-          } catch (err3) {
-            // Try secondary IP geolocation endpoint
-            try {
-              const resp2 = await fetch('https://get.geojs.io/v1/ip/geo.json');
-              if (resp2.ok) {
-                const data2 = await resp2.json();
-                if (data2 && data2.latitude && data2.longitude) {
-                  return {
-                    lat: parseFloat(data2.latitude),
-                    lng: parseFloat(data2.longitude),
-                    accuracy: null,
-                    method: 'ip'
-                  };
-                }
-              }
-            } catch (err4) {
-              // Fall through to error
-            }
-          }
-          throw new Error('ไม่สามารถเข้าถึงพิกัด GPS จากอุปกรณ์ได้ (อาจถูกบล็อกสิทธิ์ในหน้าต่าง Preview) กรุณาใช้ปุ่ม "จำลองในบริษัท" เพื่อทดสอบ');
-        }
-      }
-    }
-
-    function applyGPSResult(lat, lng, source, accuracy = null) {
+    function updateGpsCoords(lat, lng, source) {
       const dist = calculateDistanceMeters(lat, lng, DB.settings.lat, DB.settings.lng);
-      const inRange = dist <= DB.settings.radius;
       gpsState = {
         status: 'ready',
         lat: Number(lat.toFixed(6)),
         lng: Number(lng.toFixed(6)),
         distance: dist,
-        inRange,
-        source,
-        accuracy,
-        errorMsg: ''
+        inRange: dist <= DB.settings.radius,
+        source
       };
+      if (source === 'real') {
+        showToast(`ดึงพิกัด GPS จริงสำเร็จ (ห่างจาก ม.นอร์ทกรุงเทพ สะพานใหม่ ${dist.toLocaleString()} ม.)`, gpsState.inRange ? 'success' : 'warning');
+      } else if (source === 'sim-in') {
+        showToast(`จำลองพิกัดใน ม.นอร์ทกรุงเทพ สะพานใหม่ (ห่าง ${dist} ม.)`, 'success');
+      } else {
+        showToast(`จำลองพิกัดนอกพื้นที่ (ห่างจาก ม.นอร์ทกรุงเทพ สะพานใหม่ ${dist.toLocaleString()} ม.)`, 'warning');
+      }
       renderApp();
     }
 
-    async function requestRealGPS() {
-      gpsState.status = 'loading';
-      gpsState.errorMsg = '';
-      renderApp();
-
-      try {
-        const loc = await fetchDeviceLocation();
-        const source = loc.method === 'gps' ? 'real' : 'real-ip';
-        applyGPSResult(loc.lat, loc.lng, source, loc.accuracy);
-        if (loc.method === 'gps') {
-          showToast('ดึงพิกัด GPS จริงจากอุปกรณ์สำเร็จ', 'success');
-        } else {
-          showToast('ดึงพิกัดจากเครือข่ายอุปกรณ์สำเร็จ (หน้าต่าง Preview จำกัดสิทธิ์ GPS โดยตรง)', 'info');
-        }
-      } catch (err) {
-        gpsState.status = 'error';
-        gpsState.errorMsg = err.message || 'ไม่สามารถดึงพิกัด GPS ได้';
-        showToast(gpsState.errorMsg, 'warning');
-        renderApp();
+    function requestRealGPS() {
+      if (!navigator.geolocation) {
+        showToast('เบราว์เซอร์ไม่รองรับ GPS กรุณาใช้ปุ่มจำลองพิกัด', 'error');
+        return;
       }
+      gpsState.status = 'loading';
+      renderApp();
+      navigator.geolocation.getCurrentPosition(
+        pos => updateGpsCoords(pos.coords.latitude, pos.coords.longitude, 'real'),
+        err => {
+          gpsState.status = 'error';
+          showToast('ไม่สามารถเข้าถึงพิกัด GPS ได้ (สามารถใช้ปุ่มจำลองพิกัดเพื่อทดสอบแทน)', 'warning');
+          renderApp();
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
     }
 
     function simulateInsideGPS() {
-      // Random tiny offset within ~15-60 meters of company center
-      const latOffset = (Math.random() - 0.5) * 0.0005;
-      const lngOffset = (Math.random() - 0.5) * 0.0005;
-      applyGPSResult(DB.settings.lat + latOffset, DB.settings.lng + lngOffset, 'simulated', 10);
-      showToast('จำลองพิกัด: อยู่ในพื้นที่บริษัทเรียบร้อย', 'success');
+      const offsetLat = (Math.random() - 0.5) * 0.0005;
+      const offsetLng = (Math.random() - 0.5) * 0.0005;
+      updateGpsCoords(DB.settings.lat + offsetLat, DB.settings.lng + offsetLng, 'sim-in');
     }
 
     function simulateOutsideGPS() {
-      // Offset ~650 meters outside company center
-      applyGPSResult(DB.settings.lat + 0.0055, DB.settings.lng + 0.0032, 'simulated', 15);
-      showToast('จำลองพิกัด: อยู่นอกรัศมีบริษัท (ระบบจะบล็อกการลงเวลา)', 'warning');
+      updateGpsCoords(DB.settings.lat + 0.0125, DB.settings.lng - 0.0065, 'sim-out');
+    }
+
+    async function startCamera() {
+      stopCameraStream();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('อุปกรณ์นี้ไม่รองรับการเปิดกล้อง กรุณาใช้ภาพจำลองหรืออัปโหลดรูปภาพ', 'warning');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 } }, audio: false });
+        cameraState.stream = stream;
+        cameraState.active = true;
+        cameraState.photoDataUrl = null;
+        renderApp();
+        setTimeout(() => {
+          const video = document.getElementById('camera-video');
+          if (video) {
+            video.srcObject = stream;
+            video.play();
+          }
+        }, 50);
+      } catch (err) {
+        showToast('ไม่ได้รับอนุญาตให้ใช้กล้อง สามารถกด "ใช้ภาพจำลอง" แทนได้', 'warning');
+      }
     }
 
     function stopCameraStream() {
@@ -853,96 +1013,76 @@
       cameraState.active = false;
     }
 
-    async function startCamera() {
-      stopCameraStream();
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('อุปกรณ์หรือหน้าต่างนี้ไม่รองรับการเปิดกล้อง กรุณาใช้ปุ่ม "ภาพจำลอง" หรือ "อัปโหลด"', 'warning');
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
-        cameraState.stream = stream;
-        cameraState.active = true;
-        renderApp();
-        const videoEl = document.getElementById('camera-video');
-        if (videoEl) {
-          videoEl.srcObject = stream;
-        }
-      } catch (err) {
-        showToast('ไม่สามารถเปิดกล้องได้ (อาจไม่ได้อนุญาตสิทธิ์กล้อง) กรุณากด "ภาพจำลอง" แทน', 'warning');
-      }
-    }
-
     function capturePhotoFromCamera() {
-      const videoEl = document.getElementById('camera-video');
-      if (!videoEl) return;
+      const video = document.getElementById('camera-video');
+      if (!video) return;
       const canvas = document.createElement('canvas');
-      canvas.width = videoEl.videoWidth || 480;
-      canvas.height = videoEl.videoHeight || 360;
+      canvas.width = 400;
+      canvas.height = 300;
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      // Stamp timestamp & coordinates watermark on photo
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.fillRect(0, canvas.height - 42, canvas.width, 42);
+      const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.fillRect(0, canvas.height - 34, canvas.width, 34);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 14px Inter, sans-serif';
-      const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-      const gpsText = gpsState.lat ? `GPS: ${gpsState.lat}, ${gpsState.lng}` : 'Verified Selfie';
-      ctx.fillText(`${nowTime} | ${gpsText}`, 12, canvas.height - 16);
+      ctx.font = '600 13px Inter, sans-serif';
+      ctx.fillText(`${currentUser.name} | ${getDateStr(0)} ${nowStr}`, 12, canvas.height - 12);
 
-      cameraState.photoDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      cameraState.photoDataUrl = canvas.toDataURL('image/jpeg', 0.65);
       stopCameraStream();
-      showToast('ถ่ายภาพยืนยันตัวตนเรียบร้อย', 'success');
+      showToast('ถ่ายภาพยืนยันตัวตนสำเร็จ', 'success');
       renderApp();
     }
 
     function useDemoPhoto() {
       stopCameraStream();
-      const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-      const nameEng = encodeURIComponent(currentUser ? currentUser.avatarText : 'EMP');
-      cameraState.photoDataUrl = `https://placehold.co/480x360/4f46e5/ffffff?text=Selfie+${nameEng}+${encodeURIComponent(nowTime)}`;
-      showToast('สร้างภาพถ่ายยืนยันตัวตนจำลองเรียบร้อย', 'success');
+      const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      cameraState.photoDataUrl = `https://placehold.co/400x300/4f46e5/ffffff?text=Verified+Selfie+${encodeURIComponent(nowStr)}`;
+      showToast('เลือกใช้ภาพจำลองยืนยันตัวตนแล้ว', 'info');
       renderApp();
     }
 
-    function handleUploadCheckinPhoto(e) {
-      const file = e.target.files && e.target.files[0];
+    async function handleUploadCheckinPhoto(e) {
+      const file = e.target.files[0];
       if (!file) return;
-      stopCameraStream();
-      const reader = new FileReader();
-      reader.onload = ev => {
-        cameraState.photoDataUrl = ev.target.result;
+      try {
+        stopCameraStream();
+        cameraState.photoDataUrl = await compressImageFile(file, 400);
         showToast('อัปโหลดภาพยืนยันตัวตนเรียบร้อย', 'success');
         renderApp();
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        showToast('ไม่สามารถอ่านไฟล์รูปภาพได้', 'error');
+      }
     }
 
     /* ==========================================================================
-       6. EMPLOYEE ACTIONS: CHECK-IN, CHECK-OUT, LATE NOTICE, LEAVE REQUEST
+       6. EMPLOYEE ACTIONS (CHECK-IN, CHECK-OUT, LATE NOTICE, LEAVE REQUEST)
        ========================================================================== */
+    function getTodayAttendance(userId) {
+      const today = getDateStr(0);
+      return DB.attendance.find(a => a.userId === userId && a.date === today) || null;
+    }
+
     function performCheckIn() {
       if (gpsState.status !== 'ready') {
-        showToast('กรุณาตรวจสอบพิกัด GPS ก่อนบันทึกเวลาเข้างาน', 'warning');
+        showToast('กรุณาตรวจสอบพิกัด GPS ก่อนลงเวลาเข้างาน', 'warning');
         return;
       }
       if (!gpsState.inRange) {
-        showToast(`อยู่นอกรัศมี ${DB.settings.radius} เมตร ไม่สามารถลงเวลาได้`, 'error');
+        showToast(`ไม่สามารถลงเวลาได้ เนื่องจากอยู่นอกพื้นที่ปฏิบัติงาน (ห่าง ${gpsState.distance.toLocaleString()} ม. เกินรัศมี ${DB.settings.radius} ม.)`, 'error');
         return;
       }
       if (!cameraState.photoDataUrl) {
-        showToast('กรุณาถ่ายภาพหรือเลือกภาพยืนยันตัวตนก่อนลงเวลา', 'warning');
+        showToast('กรุณาถ่ายภาพหรือเลือกภาพยืนยันตัวตนก่อนกดเข้างาน', 'warning');
         return;
       }
 
       const now = new Date();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      const timeStr = `${hh}:${mm}`;
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const isLate = timeStr > DB.settings.workStart;
 
-      DB.attendance.unshift({
+      const record = {
         id: 'att-' + Date.now(),
         userId: currentUser.id,
         date: getDateStr(0),
@@ -954,12 +1094,13 @@
         distance: gpsState.distance,
         photoIn: cameraState.photoDataUrl,
         photoOut: null,
-        note: isLate ? 'เข้างานสายกว่าเวลาที่กำหนด' : 'เข้างานปกติ'
-      });
+        note: isLate ? 'เข้างานสายกว่าเวลาที่กำหนด' : 'เข้างานตรงเวลา (ม.นอร์ทกรุงเทพ สะพานใหม่)'
+      };
 
-      cameraState.photoDataUrl = null;
+      DB.attendance.unshift(record);
       saveDB();
-      showToast(`บันทึกเวลาเข้างานสำเร็จ (${timeStr} น. — ${isLate ? 'มาสาย' : 'ตรงเวลา'})`, 'success');
+      cameraState.photoDataUrl = null;
+      showToast(`บันทึกเวลาเข้างานสำเร็จ (${timeStr} น.) - ${isLate ? 'มาสาย' : 'ตรงเวลา'}`, 'success');
       renderApp();
     }
 
@@ -968,23 +1109,21 @@
       if (!todayRec) return;
 
       if (gpsState.status !== 'ready') {
-        showToast('กรุณาตรวจสอบพิกัด GPS ก่อนบันทึกเวลาออกงาน', 'warning');
+        showToast('กรุณาตรวจสอบพิกัด GPS ก่อนลงเวลาออกงาน', 'warning');
         return;
       }
       if (!gpsState.inRange) {
-        showToast(`อยู่นอกรัศมี ${DB.settings.radius} เมตร ไม่สามารถลงเวลาออกงานได้`, 'error');
-        return;
-      }
-      if (!cameraState.photoDataUrl) {
-        showToast('กรุณาถ่ายภาพยืนยันตัวตนก่อนบันทึกเวลาออกงาน', 'warning');
+        showToast(`ไม่สามารถลงเวลาออกงานได้ เนื่องจากอยู่นอกพื้นที่ (${gpsState.distance.toLocaleString()} ม.)`, 'error');
         return;
       }
 
       const now = new Date();
       const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       todayRec.checkOut = timeStr;
-      todayRec.photoOut = cameraState.photoDataUrl;
-      cameraState.photoDataUrl = null;
+      if (cameraState.photoDataUrl) {
+        todayRec.photoOut = cameraState.photoDataUrl;
+        cameraState.photoDataUrl = null;
+      }
       saveDB();
       showToast(`บันทึกเวลาออกงานสำเร็จ (${timeStr} น.) ขอบคุณสำหรับการทำงานวันนี้!`, 'success');
       renderApp();
@@ -1000,7 +1139,7 @@
       const createdAt = `${getDateStr(0)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
       DB.lateNotices.unshift({
-        id: 'ln-' + Date.now(),
+        id: 'lt-' + Date.now(),
         userId: currentUser.id,
         date,
         expectedTime,
@@ -1009,56 +1148,51 @@
         createdAt
       });
       saveDB();
-      e.target.reset();
-      showToast('ส่งแจ้งเตือนการมาสายไปยังหัวหน้างาน / HR เรียบร้อยแล้ว', 'success');
+      showToast('ส่งแจ้งเตือนการมาสายไปยังหัวหน้างาน/HR เรียบร้อยแล้ว', 'success');
       activeTab = 'history';
       historySubTab = 'requests';
       renderApp();
     }
 
-    function updateLeaveDaysPreview() {
-      const startEl = document.getElementById('leave-start');
-      const endEl = document.getElementById('leave-end');
-      const badge = document.getElementById('leave-days-count');
-      if (!startEl || !endEl || !badge) return;
-
-      const s = new Date(startEl.value);
-      const e = new Date(endEl.value);
-      if (isNaN(s) || isNaN(e) || e < s) {
-        endEl.value = startEl.value;
-        badge.textContent = '1 วัน';
-        return;
-      }
-      const diff = Math.floor((e - s) / (1000 * 60 * 60 * 24)) + 1;
-      badge.textContent = `${diff} วัน`;
-    }
-
-    function handleLeaveAttachmentChange(e) {
-      const file = e.target.files && e.target.files[0];
+    async function handleLeaveAttachmentChange(e) {
+      const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
-        leaveAttachmentPreview = ev.target.result;
-        const box = document.getElementById('leave-att-box');
+      try {
+        leaveAttachmentPreview = await compressImageFile(file, 480);
         const img = document.getElementById('leave-att-preview');
-        if (box && img) {
+        const box = document.getElementById('leave-att-box');
+        if (img && box) {
           img.src = leaveAttachmentPreview;
           box.classList.remove('hidden');
         }
-        showToast('แนบไฟล์หลักฐานเรียบร้อย', 'success');
-      };
-      reader.readAsDataURL(file);
+        showToast('แนบไฟล์หลักฐานเรียบร้อย', 'info');
+      } catch (err) {
+        showToast('ไม่สามารถอ่านไฟล์รูปภาพได้', 'error');
+      }
     }
 
     function attachDemoCertificate() {
-      leaveAttachmentPreview = 'https://placehold.co/500x350/eef2ff/4338ca?text=Medical+Certificate+(Demo)';
-      const box = document.getElementById('leave-att-box');
+      leaveAttachmentPreview = 'https://placehold.co/500x350/e0e7ff/3730a3?text=Medical+Certificate+(Demo)';
       const img = document.getElementById('leave-att-preview');
-      if (box && img) {
+      const box = document.getElementById('leave-att-box');
+      if (img && box) {
         img.src = leaveAttachmentPreview;
         box.classList.remove('hidden');
       }
-      showToast('แนบใบรับรองแพทย์จำลองเรียบร้อย', 'info');
+      showToast('แนบใบรับรองแพทย์จำลองแล้ว', 'info');
+    }
+
+    function updateLeaveDaysPreview() {
+      const s = document.getElementById('leave-start')?.value;
+      const e = document.getElementById('leave-end')?.value;
+      const badge = document.getElementById('leave-days-count');
+      if (badge) {
+        const days = calcDaysBetween(s, e);
+        badge.textContent = days > 0 ? `${days} วัน` : 'วันที่ไม่ถูกต้อง';
+        badge.className = days > 0
+          ? 'px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700'
+          : 'px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700';
+      }
     }
 
     function handleLeaveSubmit(e) {
@@ -1068,23 +1202,18 @@
       const endDate = document.getElementById('leave-end').value;
       const reason = document.getElementById('leave-reason').value.trim();
 
-      const s = new Date(startDate);
-      const ed = new Date(endDate);
-      if (ed < s) {
+      const days = calcDaysBetween(startDate, endDate);
+      if (days <= 0) {
         showToast('วันที่สิ้นสุดต้องไม่น้อยกว่าวันที่เริ่มต้น', 'error');
         return;
       }
-      const days = Math.floor((ed - s) / (1000 * 60 * 60 * 24)) + 1;
-      const user = getUserById(currentUser.id);
-      const rem = user.quota[type].total - user.quota[type].used;
 
-      if (days > rem) {
-        showToast(`โควตาวันลาคงเหลือไม่เพียงพอ (เหลือ ${rem} วัน)`, 'error');
+      const user = getUserById(currentUser.id);
+      const remaining = user.quota[type].total - user.quota[type].used;
+      if (days > remaining) {
+        showToast(`โควตาวันลาไม่เพียงพอ (คงเหลือ ${remaining} วัน)`, 'error');
         return;
       }
-
-      const now = new Date();
-      const createdAt = `${getDateStr(0)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
       DB.leaves.unshift({
         id: 'lv-' + Date.now(),
@@ -1096,44 +1225,44 @@
         reason,
         attachment: leaveAttachmentPreview,
         status: 'pending',
-        createdAt
+        createdAt: getDateStr(0)
       });
-
-      leaveAttachmentPreview = null;
       saveDB();
-      showToast('ยื่นใบลาออนไลน์เรียบร้อย รอหัวหน้างาน / HR อนุมัติ', 'success');
+      leaveAttachmentPreview = null;
+      showToast('ยื่นคำขอลาออนไลน์สำเร็จ! รอหัวหน้างาน/HR พิจารณา', 'success');
       activeTab = 'history';
       historySubTab = 'requests';
       renderApp();
     }
 
     /* ==========================================================================
-       7. ADMIN / HR ACTIONS: APPROVALS, EMPLOYEE CRUD, SETTINGS, EXPORT CSV
+       7. ADMIN / HR ACTIONS
        ========================================================================== */
-    function handleLeaveAction(leaveId, action) {
+    function handleLeaveAction(leaveId, decision) {
       const lv = DB.leaves.find(l => l.id === leaveId);
       if (!lv || lv.status !== 'pending') return;
 
-      lv.status = action;
-      if (action === 'approved') {
-        const emp = getUserById(lv.userId);
+      const emp = getUserById(lv.userId);
+      if (decision === 'approved') {
         if (emp && emp.quota[lv.type]) {
-          emp.quota[lv.type].used += lv.days;
+          emp.quota[lv.type].used = Math.min(emp.quota[lv.type].total, emp.quota[lv.type].used + lv.days);
         }
-        showToast('อนุมัติคำขอลาและหักโควตาวันลาเรียบร้อยแล้ว', 'success');
+        lv.status = 'approved';
+        showToast(`อนุมัติใบลาของ ${emp ? emp.name : ''} และหักโควตา ${lv.days} วันเรียบร้อย`, 'success');
       } else {
-        showToast('ปฏิเสธคำขอลาเรียบร้อยแล้ว', 'info');
+        lv.status = 'rejected';
+        showToast(`ไม่อนุมัติใบลาของ ${emp ? emp.name : ''}`, 'warning');
       }
       saveDB();
       renderApp();
     }
 
     function acknowledgeLateNotice(noticeId) {
-      const n = DB.lateNotices.find(item => item.id === noticeId);
+      const n = DB.lateNotices.find(x => x.id === noticeId);
       if (!n) return;
       n.status = 'acknowledged';
       saveDB();
-      showToast('บันทึกสถานะรับทราบการแจ้งมาสายเรียบร้อย', 'success');
+      showToast('บันทึกรับทราบการแจ้งมาสายเรียบร้อย', 'success');
       renderApp();
     }
 
@@ -1142,41 +1271,44 @@
       openModal(`
         <div class="p-6">
           <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold text-slate-900">${emp ? 'แก้ไขข้อมูลพนักงาน' : 'เพิ่มพนักงานใหม่'}</h3>
+            <h3 class="text-lg font-semibold text-slate-900">${emp ? 'แก้ไขข้อมูลพนักงาน' : 'เพิ่มพนักงานใหม่'}</h3>
             <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-          <form onsubmit="saveEmployeeForm(event, '${emp ? emp.id : ''}')" class="space-y-3.5">
+          <form onsubmit="saveEmployeeForm(event, '${emp ? emp.id : ''}')" class="space-y-4">
             <div>
               <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-นามสกุล *</label>
-              <input id="m-emp-name" type="text" required value="${emp ? esc(emp.name) : ''}" placeholder="เช่น สมหญิง รักดี" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+              <input id="m-emp-name" type="text" required value="${emp ? esc(emp.name) : ''}" placeholder="เช่น พิมพ์ชนก ใจงาม" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">อีเมล *</label>
-                <input id="m-emp-email" type="email" required value="${emp ? esc(emp.email) : ''}" placeholder="name@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                <label class="block text-sm font-medium text-slate-700 mb-1">อีเมลเข้าสู่ระบบ *</label>
+                <input id="m-emp-email" type="email" required value="${emp ? esc(emp.email) : ''}" placeholder="name@company.co.th" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">สิทธิ์การใช้งาน</label>
-                <select id="m-emp-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-teal-500 outline-none">
-                  <option value="employee" ${!emp || emp.role === 'employee' ? 'selected' : ''}>Employee (พนักงาน)</option>
-                  <option value="admin" ${emp && emp.role === 'admin' ? 'selected' : ''}>Admin / HR (หัวหน้างาน)</option>
+                <label class="block text-sm font-medium text-slate-700 mb-1">สิทธิ์การใช้งาน *</label>
+                <select id="m-emp-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                  <option value="employee" ${emp && emp.role === 'employee' ? 'selected' : ''}>พนักงาน (Employee)</option>
+                  <option value="admin" ${emp && emp.role === 'admin' ? 'selected' : ''}>หัวหน้างาน / HR (Admin)</option>
                 </select>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">แผนก</label>
-                <input id="m-emp-dept" type="text" value="${emp ? esc(emp.department) : ''}" placeholder="เช่น ฝ่ายบุคคล" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="m-emp-dept" type="text" value="${emp ? esc(emp.department) : ''}" placeholder="เช่น ฝ่ายบุคคล" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">ตำแหน่ง</label>
-                <input id="m-emp-pos" type="text" value="${emp ? esc(emp.position) : ''}" placeholder="เช่น เจ้าหน้าที่" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="m-emp-pos" type="text" value="${emp ? esc(emp.position) : ''}" placeholder="เช่น เจ้าหน้าที่" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
             </div>
-            ${!emp ? `<p class="text-xs text-slate-500">* รหัสผ่านเริ่มต้นสำหรับพนักงานใหม่คือ <span class="font-mono font-semibold text-slate-700">1234</span></p>` : ''}
+            ${!emp ? `<div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่านเริ่มต้น *</label>
+              <input id="m-emp-pwd" type="password" required minlength="4" placeholder="กำหนดรหัสผ่านอย่างน้อย 4 ตัวอักษร" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+            </div>` : ''}
             <div class="flex justify-end gap-2 pt-2">
               <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">ยกเลิก</button>
-              <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-medium hover:bg-teal-700 shadow-sm">บันทึกข้อมูล</button>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 shadow-sm">บันทึกข้อมูล</button>
             </div>
           </form>
         </div>
@@ -1207,12 +1339,13 @@
           showToast('อีเมลนี้มีอยู่ในระบบแล้ว', 'error');
           return;
         }
-        const colors = ['bg-teal-600', 'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600'];
+        const initialPwd = document.getElementById('m-emp-pwd')?.value || generateDefaultCredential('new');
+        const colors = ['bg-indigo-600', 'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600'];
         DB.users.push({
           id: 'emp-' + Date.now(),
           name,
           email,
-          password: role === 'admin' ? (DB.settings.adminPassword || 'admin1234') : '1234',
+          password: initialPwd,
           role,
           department,
           position,
@@ -1247,42 +1380,37 @@
       });
     }
 
+    function setNBUSaphanMaiLocation() {
+      document.getElementById('set-company').value = NBU_SAPHANMAI.name;
+      document.getElementById('set-lat').value = NBU_SAPHANMAI.lat;
+      document.getElementById('set-lng').value = NBU_SAPHANMAI.lng;
+      document.getElementById('set-radius').value = 250;
+      const previewFrame = document.getElementById('admin-settings-map-iframe');
+      if (previewFrame) {
+        previewFrame.src = getGoogleMapsEmbedUrl(NBU_SAPHANMAI.lat, NBU_SAPHANMAI.lng, 16);
+      }
+      showToast('ตั้งพิกัดเป็นมหาวิทยาลัยนอร์ทกรุงเทพ วิทยาเขตสะพานใหม่ เรียบร้อย กด "บันทึก" เพื่อยืนยัน', 'info');
+    }
+
+    function updateSettingsMapPreview() {
+      const lat = parseFloat(document.getElementById('set-lat')?.value);
+      const lng = parseFloat(document.getElementById('set-lng')?.value);
+      const previewFrame = document.getElementById('admin-settings-map-iframe');
+      if (previewFrame && !isNaN(lat) && !isNaN(lng)) {
+        previewFrame.src = getGoogleMapsEmbedUrl(lat, lng, 16);
+      }
+    }
+
     function saveGeofenceSettings(e) {
       e.preventDefault();
       DB.settings.companyName = document.getElementById('set-company').value.trim();
       DB.settings.lat = parseFloat(document.getElementById('set-lat').value);
       DB.settings.lng = parseFloat(document.getElementById('set-lng').value);
-      DB.settings.radius = parseInt(document.getElementById('set-radius').value, 10) || 200;
+      DB.settings.radius = parseInt(document.getElementById('set-radius').value, 10) || 250;
       DB.settings.workStart = document.getElementById('set-start').value || '09:00';
       saveDB();
-      showToast('บันทึกการตั้งค่าพิกัดบริษัทและรัศมีเรียบร้อยแล้ว', 'success');
+      showToast('บันทึกการตั้งค่าพิกัดและ Google Maps เรียบร้อยแล้ว', 'success');
       renderApp();
-    }
-
-    function setKUBangkhenPreset() {
-      const compInput = document.getElementById('set-company');
-      const latInput = document.getElementById('set-lat');
-      const lngInput = document.getElementById('set-lng');
-      if (compInput) compInput.value = 'มหาวิทยาลัยเกษตรศาสตร์ บางเขน';
-      if (latInput) latInput.value = '13.847600';
-      if (lngInput) lngInput.value = '100.569600';
-      showToast('ใส่พิกัด ม.เกษตรศาสตร์ บางเขน (13.847600, 100.569600) แล้ว กด "บันทึกการตั้งค่าพิกัด" เพื่อยืนยัน', 'info');
-    }
-
-    async function useMyLocationForCompany() {
-      showToast('กำลังดึงพิกัดปัจจุบันของอุปกรณ์...', 'info');
-      try {
-        const loc = await fetchDeviceLocation();
-        const latInput = document.getElementById('set-lat');
-        const lngInput = document.getElementById('set-lng');
-        if (latInput && lngInput) {
-          latInput.value = loc.lat.toFixed(6);
-          lngInput.value = loc.lng.toFixed(6);
-        }
-        showToast(`ดึงพิกัดปัจจุบันสำเร็จ (${loc.method === 'gps' ? 'GPS อุปกรณ์' : 'พิกัดเครือข่าย'}) กด "บันทึกการตั้งค่าพิกัด" เพื่อยืนยัน`, 'success');
-      } catch (err) {
-        showToast(err.message || 'ไม่สามารถดึงพิกัด GPS ได้', 'warning');
-      }
     }
 
     function handleChangeAdminPassword(e) {
@@ -1290,7 +1418,7 @@
       const oldPwd = document.getElementById('chg-old-pwd').value;
       const newPwd = document.getElementById('chg-new-pwd').value;
       const confirmPwd = document.getElementById('chg-confirm-pwd').value;
-      const currentPwd = DB.settings.adminPassword || 'admin1234';
+      const currentPwd = DB.settings.adminPassword;
 
       if (oldPwd !== currentPwd) {
         showToast('รหัสผ่านปัจจุบันไม่ถูกต้อง', 'error');
@@ -1314,9 +1442,24 @@
       showToast('เปลี่ยนรหัสผ่านหัวหน้างาน / HR เรียบร้อยแล้ว!', 'success');
     }
 
-    // Export CSV with UTF-8 BOM so Thai text renders perfectly in Microsoft Excel
+    function useMyLocationForCompany() {
+      if (!navigator.geolocation) {
+        showToast('เบราว์เซอร์ไม่รองรับ GPS', 'error');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById('set-lat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('set-lng').value = pos.coords.longitude.toFixed(6);
+          updateSettingsMapPreview();
+          showToast('ดึงพิกัดปัจจุบันใส่ในช่องตั้งค่าแล้ว กด "บันทึก" เพื่อยืนยัน', 'info');
+        },
+        () => showToast('ไม่สามารถดึงพิกัด GPS ได้', 'warning')
+      );
+    }
+
     function exportAttendanceCSV() {
-      const headers = ['ชื่อพนักงาน', 'แผนก', 'วันที่', 'เวลาเข้างาน', 'เวลาออกงาน', 'สถานะ', 'พิกัด GPS (Lat,Lng)', 'ระยะห่างจากบริษัท (ม.)', 'หมายเหตุ'];
+      const headers = ['ชื่อพนักงาน', 'แผนก', 'วันที่', 'เวลาเข้างาน', 'เวลาออกงาน', 'สถานะ', 'พิกัด GPS (Lat,Lng)', 'ระยะห่างจากสถานที่ (ม.)', 'หมายเหตุ'];
       const rows = DB.attendance.map(rec => {
         const emp = getUserById(rec.userId);
         const statusTh = rec.status === 'ontime' ? 'ตรงเวลา' : 'มาสาย';
@@ -1350,10 +1493,11 @@
       const rec = DB.attendance.find(a => a.id === attId);
       if (!rec) return;
       const emp = getUserById(rec.userId);
-      const mapUrl = `https://www.google.com/maps?q=${rec.lat},${rec.lng}`;
+      const mapUrl = getGoogleMapsDirectionsUrl(rec.lat, rec.lng);
+      const embedUrl = getGoogleMapsEmbedUrl(rec.lat, rec.lng, 16);
 
       openModal(`
-        <div class="p-6">
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between mb-4">
             <div>
               <h3 class="text-lg font-semibold text-slate-900">หลักฐานการลงเวลาปฏิบัติงาน</h3>
@@ -1364,11 +1508,11 @@
 
           <div class="grid grid-cols-1 ${rec.photoOut ? 'sm:grid-cols-2' : ''} gap-3 mb-4">
             <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-              <div class="px-3 py-1.5 bg-teal-50 text-teal-700 text-xs font-semibold flex justify-between">
+              <div class="px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-semibold flex justify-between">
                 <span>ภาพเข้างาน (Check-in)</span>
                 <span>${rec.checkIn} น.</span>
               </div>
-              <img src="${esc(rec.photoIn)}" onerror="this.src='https://placehold.co/400x300/cbd5e1/475569?text=No+Photo'" class="w-full h-44 object-cover" alt="Check-in Photo">
+              <img src="${esc(rec.photoIn)}" onerror="this.src='https://placehold.co/400x300/cbd5e1/475569?text=No+Photo'" class="w-full h-40 object-cover" alt="Check-in Photo">
             </div>
             ${rec.photoOut ? `
             <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
@@ -1376,32 +1520,36 @@
                 <span>ภาพออกงาน (Check-out)</span>
                 <span>${rec.checkOut} น.</span>
               </div>
-              <img src="${esc(rec.photoOut)}" onerror="this.src='https://placehold.co/400x300/cbd5e1/475569?text=No+Photo'" class="w-full h-44 object-cover" alt="Check-out Photo">
+              <img src="${esc(rec.photoOut)}" onerror="this.src='https://placehold.co/400x300/cbd5e1/475569?text=No+Photo'" class="w-full h-40 object-cover" alt="Check-out Photo">
             </div>` : ''}
           </div>
 
-          <div class="bg-slate-50 rounded-xl p-4 space-y-2 text-sm border border-slate-200">
+          <div class="rounded-xl overflow-hidden border border-slate-200 mb-4 shadow-xs">
+            <div class="px-3 py-1.5 bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-between">
+              <span class="flex items-center gap-1.5"><i data-lucide="map" class="w-3.5 h-3.5 text-indigo-600"></i> แผนที่ Google Maps จุดลงเวลา</span>
+              <span class="font-mono text-[11px] text-slate-500">${rec.lat}, ${rec.lng}</span>
+            </div>
+            <iframe src="${embedUrl}" class="w-full h-44 border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs sm:text-sm border border-slate-200">
             <div class="flex justify-between">
               <span class="text-slate-500">สถานะการเข้างาน:</span>
               <span class="font-semibold ${rec.status === 'ontime' ? 'text-emerald-600' : 'text-amber-600'}">${rec.status === 'ontime' ? 'ตรงเวลา' : 'มาสาย'}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-slate-500">พิกัด GPS:</span>
-              <span class="font-mono text-xs text-slate-700">${rec.lat}, ${rec.lng}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-500">ระยะห่างจากบริษัท:</span>
-              <span class="font-medium text-emerald-700">${rec.distance} เมตร (อยู่ในรัศมี ${DB.settings.radius} ม.)</span>
+              <span class="text-slate-500">ระยะห่างจากจุดศูนย์กลาง:</span>
+              <span class="font-medium text-emerald-700">${rec.distance} เมตร (รัศมีที่กำหนด ${DB.settings.radius} ม.)</span>
             </div>
             <div class="flex justify-between">
               <span class="text-slate-500">หมายเหตุ:</span>
-              <span class="text-slate-700">${esc(rec.note || '-')}</span>
+              <span class="text-slate-700 text-right">${esc(rec.note || '-')}</span>
             </div>
           </div>
 
           <div class="flex justify-between items-center mt-5">
-            <a href="${mapUrl}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-sm font-medium text-teal-600 hover:text-teal-700">
-              <i data-lucide="map-pin" class="w-4 h-4"></i> เปิดดูพิกัดบน Google Maps
+            <a href="${mapUrl}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-700">
+              <i data-lucide="external-link" class="w-4 h-4"></i> เปิดแอป Google Maps
             </a>
             <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">ปิดหน้าต่าง</button>
           </div>
@@ -1425,138 +1573,115 @@
     }
 
     /* ==========================================================================
-       8. VIEW RENDERERS: AUTH SCREEN (STRICT PORTAL SEPARATION)
+       8. VIEW RENDERERS: AUTH SCREEN
        ========================================================================== */
     function renderAuthScreen() {
-      const isAdminPortal = authPortal === 'admin';
-
       return `
-        <div class="min-h-screen bg-gradient-to-br ${isAdminPortal ? 'from-slate-100 via-white to-blue-50' : 'from-teal-50 via-white to-sky-50'} flex flex-col justify-center items-center p-4 transition-colors duration-300">
+        <div class="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-blue-50 flex flex-col justify-center items-center p-4">
           <div class="max-w-md w-full">
-            <!-- Brand Logo -->
-            <div class="text-center mb-5">
-              <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl ${isAdminPortal ? 'bg-blue-600 shadow-blue-200' : 'bg-teal-600 shadow-teal-200'} text-white shadow-lg mb-3 transition-colors">
-                <i data-lucide="${isAdminPortal ? 'shield-check' : 'map-pin-check'}" class="w-7 h-7"></i>
+            <div class="text-center mb-6">
+              <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 mb-3">
+                <i data-lucide="map-pin-check" class="w-7 h-7"></i>
               </div>
               <h1 class="text-2xl font-bold text-slate-900 tracking-tight">SmartTime HR</h1>
               <p class="text-sm text-slate-500 mt-1">ระบบบันทึกเวลาการทำงานและแจ้งสถานะการลาด้วยพิกัด GPS</p>
+              <div class="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full bg-indigo-100/80 text-indigo-700 text-xs font-medium">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ${esc(DB.settings.companyName)}
+              </div>
             </div>
 
-            <!-- Strict Portal Selector -->
-            <div class="bg-slate-200/70 p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 mb-5">
-              <button onclick="switchAuthPortal('employee')" class="py-2.5 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition ${!isAdminPortal ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-                <i data-lucide="user" class="w-4 h-4"></i> สำหรับพนักงาน
-              </button>
-              <button onclick="switchAuthPortal('admin')" class="py-2.5 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition ${isAdminPortal ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-                <i data-lucide="lock" class="w-4 h-4"></i> หัวหน้างาน / HR
-              </button>
+            <!-- Quick Demo Login Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-indigo-100 p-4 mb-5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 text-[11px] font-semibold">DEMO MODE</span>
+                <span class="text-xs font-medium text-slate-600">เข้าสู่ระบบแบบด่วนสำหรับพรีเซนต์โครงงาน</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="loginAsDemo('employee')" class="flex flex-col items-start p-3 rounded-xl border-2 border-indigo-100 hover:border-indigo-500 hover:bg-indigo-50/50 transition text-left group">
+                  <div class="flex items-center gap-2 text-indigo-700 font-semibold text-sm">
+                    <i data-lucide="user" class="w-4 h-4"></i> ฝั่งพนักงาน
+                  </div>
+                  <span class="text-xs text-slate-500 mt-0.5">สมชาย ใจดี</span>
+                </button>
+                <button onclick="loginAsDemo('admin')" class="flex flex-col items-start p-3 rounded-xl border-2 border-blue-100 hover:border-blue-500 hover:bg-blue-50/50 transition text-left group">
+                  <div class="flex items-center gap-1.5 text-blue-700 font-semibold text-sm">
+                    <i data-lucide="lock" class="w-4 h-4"></i> ฝั่งหัวหน้า / HR
+                  </div>
+                  <span class="text-[11px] text-slate-500 mt-0.5">ต้องยืนยันรหัสผ่าน</span>
+                </button>
+              </div>
             </div>
 
             <!-- Main Login / Register Card -->
-            <div id="auth-card" class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200 overflow-hidden">
-              ${!isAdminPortal ? `
-                <!-- EMPLOYEE PORTAL -->
-                <div class="grid grid-cols-2 border-b border-slate-200 text-sm font-medium">
-                  <button onclick="authMode='login'; renderApp()" class="py-3.5 text-center transition ${authMode === 'login' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50/30' : 'text-slate-500 hover:text-slate-700'}">เข้าสู่ระบบพนักงาน</button>
-                  <button onclick="authMode='register'; renderApp()" class="py-3.5 text-center transition ${authMode === 'register' ? 'text-teal-600 border-b-2 border-teal-600 bg-teal-50/30' : 'text-slate-500 hover:text-slate-700'}">ลงทะเบียนใหม่</button>
-                </div>
+            <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200 overflow-hidden">
+              <div class="grid grid-cols-2 border-b border-slate-200 text-sm font-medium">
+                <button onclick="authMode='login'; renderApp()" class="py-3.5 text-center transition ${authMode === 'login' ? 'text-indigo-600 border-b-2 border-indigo-600 bg-indigo-50/30' : 'text-slate-500 hover:text-slate-700'}">เข้าสู่ระบบ</button>
+                <button onclick="authMode='register'; renderApp()" class="py-3.5 text-center transition ${authMode === 'register' ? 'text-indigo-600 border-b-2 border-indigo-600 bg-indigo-50/30' : 'text-slate-500 hover:text-slate-700'}">ลงทะเบียนใหม่</button>
+              </div>
 
-                <div class="p-6">
-                  ${authMode === 'login' ? `
-                    <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
-                      <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">อีเมล หรือ รหัสพนักงาน</label>
-                        <input id="login-email" type="text" required value="emp01@company.com" placeholder="emp01@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none">
-                      </div>
-                      <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน</label>
-                        <div class="relative">
-                          <input id="login-password" type="password" required value="1234" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none">
-                          <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                            <i id="login-pwd-eye" data-lucide="eye" class="w-4 h-4"></i>
-                          </button>
-                        </div>
-                      </div>
-                      <button type="submit" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md shadow-teal-200 transition">
-                        เข้าสู่ระบบพนักงาน
-                      </button>
-
-                      <div class="pt-1 border-t border-slate-100">
-                        <button type="button" onclick="loginAsDemo('employee')" class="w-full py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-                          <i data-lucide="zap" class="w-3.5 h-3.5"></i> ทดลองเข้าใช้งานด่วน (สมชาย ใจดี)
-                        </button>
-                      </div>
-
-                      <div class="text-[11px] text-center text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                        บัญชีทดสอบพนักงาน: <span class="font-mono font-semibold text-slate-700">emp01@company.com</span> / รหัส: <span class="font-mono font-semibold text-slate-700">1234</span>
-                      </div>
-                    </form>
-                  ` : `
-                    <form onsubmit="handleRegisterSubmit(event)" class="space-y-3.5">
-                      <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-นามสกุล *</label>
-                        <input id="reg-name" type="text" required placeholder="เช่น สุรชัย ใจซื่อ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                      </div>
-                      <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">อีเมล *</label>
-                        <input id="reg-email" type="email" required placeholder="surachai@company.co.th" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                      </div>
-                      <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน *</label>
-                        <input id="reg-password" type="password" required minlength="4" placeholder="อย่างน้อย 4 ตัวอักษร" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                      </div>
-                      <div class="grid grid-cols-2 gap-3">
-                        <div>
-                          <label class="block text-sm font-medium text-slate-700 mb-1">แผนก</label>
-                          <input id="reg-dept" type="text" placeholder="ฝ่ายไอที" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                        </div>
-                        <div>
-                          <label class="block text-sm font-medium text-slate-700 mb-1">ตำแหน่ง</label>
-                          <input id="reg-pos" type="text" placeholder="พนักงาน" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                        </div>
-                      </div>
-                      <button type="submit" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md shadow-teal-200 transition">
-                        ลงทะเบียนและเข้าใช้งาน
-                      </button>
-                    </form>
-                  `}
-                </div>
-              ` : `
-                <!-- ADMIN / HR PORTAL (PASSWORD PROTECTED) -->
-                <div class="px-6 py-4 bg-blue-50/70 border-b border-blue-100 flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-                    <i data-lucide="shield-alert" class="w-5 h-5"></i>
-                  </div>
-                  <div>
-                    <h2 class="text-sm font-bold text-slate-900">เข้าสู่ระบบหัวหน้างาน / ฝ่ายบุคคล (HR)</h2>
-                    <p class="text-[11px] text-slate-500">พื้นที่เฉพาะผู้ดูแลระบบ กรุณากรอกอีเมลและรหัสผ่านเพื่อยืนยันตัวตน</p>
-                  </div>
-                </div>
-
-                <div class="p-6">
+              <div class="p-6">
+                ${authMode === 'login' ? `
                   <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
                     <div>
-                      <label class="block text-sm font-medium text-slate-700 mb-1">อีเมลผู้ดูแลระบบ / HR</label>
-                      <input id="login-email" type="text" required value="admin@company.com" placeholder="admin@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                      <label class="block text-sm font-medium text-slate-700 mb-1">อีเมล หรือ รหัสพนักงาน</label>
+                      <input id="login-email" type="text" required placeholder="emp01@company.com หรือ admin@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
                     </div>
                     <div>
-                      <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่านหัวหน้างาน *</label>
+                      <div class="flex items-center justify-between mb-1">
+                        <label class="block text-sm font-medium text-slate-700">รหัสผ่าน</label>
+                        <button type="button" onclick="openForgotPasswordModal()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline transition">
+                          ลืมรหัสผ่าน?
+                        </button>
+                      </div>
                       <div class="relative">
-                        <input id="login-password" type="password" required autocomplete="off" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ..." class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                        <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                        <input id="login-password" type="password" required placeholder="กรอกรหัสผ่าน" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                        <button type="button" onclick="togglePasswordVisibility('login-password', 'login-pwd-eye')" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600" title="แสดง/ซ่อนรหัสผ่าน">
                           <i id="login-pwd-eye" data-lucide="eye" class="w-4 h-4"></i>
                         </button>
                       </div>
                     </div>
-                    <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-200 flex items-center justify-center gap-2 transition">
-                      <i data-lucide="unlock" class="w-4 h-4"></i> ยืนยันรหัสผ่านเข้าสู่ระบบ HR
+                    <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
+                      เข้าสู่ระบบ
                     </button>
-                    <div class="text-[11px] text-center text-blue-800 bg-blue-50 p-2.5 rounded-xl border border-blue-100">
-                      สำหรับผู้พรีเซนต์: อีเมล <span class="font-mono font-semibold">admin@company.com</span> / รหัสผ่านเริ่มต้น <span class="font-mono font-semibold bg-white px-1.5 py-0.5 rounded border border-blue-200">admin1234</span>
-                    </div>
+                    <p class="text-[11px] text-center text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                      สามารถใช้ปุ่มเดโมด้านบนเพื่อทดลองใช้งาน หรือกรอกบัญชีที่ลงทะเบียนไว้
+                    </p>
                   </form>
-                </div>
-              `}
+                ` : `
+                  <form onsubmit="handleRegisterSubmit(event)" class="space-y-3.5">
+                    <div>
+                      <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-นามสกุล *</label>
+                      <input id="reg-name" type="text" required placeholder="เช่น สุรชัย ใจซื่อ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-slate-700 mb-1">อีเมล *</label>
+                      <input id="reg-email" type="email" required placeholder="surachai@company.co.th" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน *</label>
+                      <div class="relative">
+                        <input id="reg-password" type="password" required minlength="4" placeholder="อย่างน้อย 4 ตัวอักษร" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <button type="button" onclick="togglePasswordVisibility('reg-password', 'reg-pwd-eye')" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600" title="แสดง/ซ่อนรหัสผ่าน">
+                          <i id="reg-pwd-eye" data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">แผนก</label>
+                        <input id="reg-dept" type="text" placeholder="ฝ่ายไอที" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                      </div>
+                      <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">ตำแหน่ง</label>
+                        <input id="reg-pos" type="text" placeholder="พนักงาน" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                      </div>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
+                      ลงทะเบียนและเข้าใช้งาน
+                    </button>
+                  </form>
+                `}
+              </div>
             </div>
           </div>
         </div>
@@ -1578,16 +1703,22 @@
       const now = new Date();
       const timeNow = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+      const activeMapLat = gpsState.status === 'ready' ? gpsState.lat : DB.settings.lat;
+      const activeMapLng = gpsState.status === 'ready' ? gpsState.lng : DB.settings.lng;
+      const mapEmbedUrl = getGoogleMapsEmbedUrl(activeMapLat, activeMapLng, 16);
+      const mapExternalUrl = gpsState.status === 'ready'
+        ? getGoogleMapsDirectionsUrl(DB.settings.lat, DB.settings.lng, gpsState.lat, gpsState.lng)
+        : getGoogleMapsDirectionsUrl(DB.settings.lat, DB.settings.lng);
+
       return `
         <div class="space-y-5 max-w-4xl mx-auto">
-          <!-- Live Clock Hero Card -->
-          <div class="bg-gradient-to-r from-teal-600 to-blue-600 rounded-2xl p-6 text-white shadow-lg shadow-teal-200/70 relative overflow-hidden">
+          <div class="bg-gradient-to-r from-indigo-600 to-blue-600 rounded-2xl p-6 text-white shadow-lg shadow-indigo-200/70 relative overflow-hidden">
             <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p class="text-teal-100 text-sm font-medium" id="live-thai-date">${formatFullThaiDate(now)}</p>
+                <p class="text-indigo-100 text-sm font-medium" id="live-thai-date">${formatFullThaiDate(now)}</p>
                 <div class="text-4xl sm:text-5xl font-bold tracking-tight tabular-nums mt-1 font-mono" id="live-clock">${timeNow}</div>
-                <p class="text-xs text-teal-100 mt-2 flex items-center gap-1.5">
-                  <i data-lucide="clock" class="w-3.5 h-3.5"></i> เวลาทำงานปกติ ${DB.settings.workStart} - ${DB.settings.workEnd} น. | ${esc(DB.settings.companyName)}
+                <p class="text-xs text-indigo-100 mt-2 flex items-center gap-1.5">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i> ${esc(DB.settings.companyName)} (เข้างาน ${DB.settings.workStart} - ${DB.settings.workEnd} น.)
                 </p>
               </div>
               <div class="bg-white/95 backdrop-blur px-4 py-3 rounded-xl text-slate-800 self-start sm:self-center shadow-sm">
@@ -1597,13 +1728,42 @@
             </div>
           </div>
 
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <i data-lucide="map-pin" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">แผนที่ Google Maps: ${esc(DB.settings.companyName)}</h2>
+                  <p class="text-[11px] text-slate-500">
+                    ${gpsState.status === 'ready'
+                      ? `แสดงพิกัดปัจจุบันของคุณ (${gpsState.lat}, ${gpsState.lng}) — ห่างจากจุดศูนย์กลาง ${gpsState.distance.toLocaleString()} ม.`
+                      : `พิกัดศูนย์กลางจุดลงเวลา: ${DB.settings.lat}, ${DB.settings.lng} (รัศมีอนุญาต ${DB.settings.radius} ม.)`}
+                  </p>
+                </div>
+              </div>
+              <a href="${mapExternalUrl}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 hover:border-indigo-200 text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-2xs">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i> ${gpsState.status === 'ready' ? 'ดูเส้นทางใน Google Maps' : 'เปิดดูใน Google Maps'}
+              </a>
+            </div>
+            <div class="relative w-full h-56 sm:h-64 bg-slate-100">
+              <iframe
+                src="${mapEmbedUrl}"
+                class="w-full h-full border-0"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                title="แผนที่มหาวิทยาลัยนอร์ทกรุงเทพ วิทยาเขตสะพานใหม่">
+              </iframe>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <!-- Step 1: GPS Geofencing Card -->
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
-                    <span class="w-7 h-7 rounded-lg bg-teal-100 text-teal-600 flex items-center justify-center text-xs font-bold">1</span>
+                    <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-bold">1</span>
                     ตรวจสอบพิกัด GPS (Geofencing)
                   </h2>
                   <span class="text-xs text-slate-500">รัศมี ${DB.settings.radius} ม.</span>
@@ -1613,12 +1773,12 @@
                   <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center">
                     <i data-lucide="radar" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
                     <p class="text-sm font-medium text-slate-700">ยังไม่ได้ระบุพิกัดตำแหน่ง</p>
-                    <p class="text-xs text-slate-500 mt-0.5">กรุณากดปุ่มด้านล่างเพื่อดึงพิกัด GPS หรือใช้ปุ่มจำลองสำหรับทดสอบ</p>
+                    <p class="text-xs text-slate-500 mt-0.5">กรุณากดปุ่มด้านล่างเพื่อดึงพิกัด GPS หรือจำลองพิกัดใน ม.นอร์ทกรุงเทพ สะพานใหม่</p>
                   </div>
                 ` : gpsState.status === 'loading' ? `
-                  <div class="p-4 rounded-xl bg-teal-50 border border-teal-200 text-center">
-                    <i data-lucide="loader-2" class="w-7 h-7 text-teal-600 animate-spin mx-auto mb-2"></i>
-                    <p class="text-sm font-medium text-teal-700">กำลังค้นหาสัญญาณ GPS...</p>
+                  <div class="p-4 rounded-xl bg-indigo-50 border border-indigo-200 text-center">
+                    <i data-lucide="loader-2" class="w-7 h-7 text-indigo-600 animate-spin mx-auto mb-2"></i>
+                    <p class="text-sm font-medium text-indigo-700">กำลังค้นหาสัญญาณ GPS...</p>
                   </div>
                 ` : gpsState.status === 'ready' ? `
                   <div class="p-4 rounded-xl border ${gpsState.inRange ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">
@@ -1627,55 +1787,43 @@
                         <i data-lucide="${gpsState.inRange ? 'map-pin-check' : 'map-pin-off'}" class="w-5 h-5"></i>
                       </div>
                       <div class="flex-1 min-w-0">
-                        <div class="flex items-center justify-between gap-2 flex-wrap">
-                          <p class="text-sm font-bold ${gpsState.inRange ? 'text-emerald-800' : 'text-rose-800'}">
-                            ${gpsState.inRange ? 'อยู่ในพื้นที่ปฏิบัติงาน' : 'อยู่นอกพื้นที่ปฏิบัติงาน'}
-                          </p>
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${gpsState.source === 'real' ? 'bg-emerald-100 text-emerald-700' : gpsState.source === 'real-ip' ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-700'}">
-                            ${gpsState.source === 'real' ? `GPS จริง${gpsState.accuracy ? ` (±${gpsState.accuracy} ม.)` : ''}` : gpsState.source === 'real-ip' ? 'พิกัดเครือข่ายอุปกรณ์' : 'พิกัดจำลอง'}
-                          </span>
-                        </div>
-                        <p class="text-xs mt-0.5 ${gpsState.inRange ? 'text-emerald-700' : 'text-rose-700'}">
-                          ห่างจากจุดศูนย์กลางบริษัท <strong>${gpsState.distance.toLocaleString()} เมตร</strong> (กำหนดไม่เกิน ${DB.settings.radius} ม.)
+                        <p class="text-sm font-bold ${gpsState.inRange ? 'text-emerald-800' : 'text-rose-800'}">
+                          ${gpsState.inRange ? 'อยู่ในพื้นที่ปฏิบัติงาน' : 'อยู่นอกพื้นที่ปฏิบัติงาน'}
                         </p>
-                        <div class="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
-                          <p class="text-[11px] font-mono text-slate-500">Lat: ${gpsState.lat}, Lng: ${gpsState.lng}</p>
-                          <a href="https://www.google.com/maps?q=${gpsState.lat},${gpsState.lng}" target="_blank" rel="noopener" class="text-[11px] font-medium text-teal-600 hover:underline inline-flex items-center gap-0.5">
-                            <i data-lucide="external-link" class="w-3 h-3"></i> ดูแผนที่
-                          </a>
-                        </div>
+                        <p class="text-xs mt-0.5 ${gpsState.inRange ? 'text-emerald-700' : 'text-rose-700'}">
+                          ห่างจากจุดศูนย์กลาง <strong>${gpsState.distance.toLocaleString()} เมตร</strong> (กำหนดไม่เกิน ${DB.settings.radius} ม.)
+                        </p>
+                        <p class="text-[11px] font-mono text-slate-500 mt-1.5">Lat: ${gpsState.lat}, Lng: ${gpsState.lng}</p>
                       </div>
                     </div>
                   </div>
                 ` : `
                   <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                    ${esc(gpsState.errorMsg || 'ไม่สามารถดึงพิกัด GPS จริงจากอุปกรณ์ได้ กรุณากดปุ่มจำลองพิกัดด้านล่างเพื่อทดสอบระบบ')}
+                    ไม่สามารถดึงพิกัด GPS จริงจากอุปกรณ์ได้ กรุณากดปุ่มจำลองพิกัดด้านล่างเพื่อทดสอบระบบ
                   </div>
                 `}
               </div>
 
-              <!-- GPS Action Buttons -->
               <div class="mt-4 space-y-2">
-                <button onclick="requestRealGPS()" ${gpsState.status === 'loading' ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-medium flex items-center justify-center gap-2 transition shadow-sm">
-                  <i data-lucide="${gpsState.status === 'loading' ? 'loader-2' : 'locate-fixed'}" class="w-4 h-4 ${gpsState.status === 'loading' ? 'animate-spin' : ''}"></i> ${gpsState.status === 'loading' ? 'กำลังดึงพิกัดจากอุปกรณ์...' : 'ดึงพิกัด GPS จริงจากอุปกรณ์'}
+                <button onclick="requestRealGPS()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium flex items-center justify-center gap-2 transition shadow-sm">
+                  <i data-lucide="locate-fixed" class="w-4 h-4"></i> ดึงพิกัด GPS จริงจากอุปกรณ์
                 </button>
                 <div class="grid grid-cols-2 gap-2">
                   <button onclick="simulateInsideGPS()" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-                    <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> จำลองในบริษัท
+                    <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> จำลองใน ม.นอร์ทฯ
                   </button>
                   <button onclick="simulateOutsideGPS()" class="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-                    <i data-lucide="x-circle" class="w-3.5 h-3.5"></i> จำลองนอกบริษัท
+                    <i data-lucide="x-circle" class="w-3.5 h-3.5"></i> จำลองนอกพื้นที่
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- Step 2: Photo Verification Card -->
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
-                    <span class="w-7 h-7 rounded-lg bg-teal-100 text-teal-600 flex items-center justify-center text-xs font-bold">2</span>
+                    <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-bold">2</span>
                     ถ่ายภาพยืนยันตัวตน (Selfie)
                   </h2>
                   ${cameraState.photoDataUrl ? `<span class="text-xs font-semibold text-emerald-600">พร้อมบันทึก ✓</span>` : ''}
@@ -1684,7 +1832,7 @@
                 <div class="rounded-xl overflow-hidden bg-slate-100 border border-slate-200 aspect-[4/3] max-h-56 w-full flex items-center justify-center relative">
                   ${cameraState.active ? `
                     <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                    <button onclick="capturePhotoFromCamera()" class="absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-teal-600 text-white text-xs font-semibold shadow-lg flex items-center gap-1.5 hover:bg-teal-700">
+                    <button onclick="capturePhotoFromCamera()" class="absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-indigo-600 text-white text-xs font-semibold shadow-lg flex items-center gap-1.5 hover:bg-indigo-700">
                       <i data-lucide="camera" class="w-4 h-4"></i> กดถ่ายภาพ
                     </button>
                   ` : cameraState.photoDataUrl ? `
@@ -1705,7 +1853,7 @@
                 <button onclick="startCamera()" class="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center justify-center gap-1.5 transition">
                   <i data-lucide="video" class="w-3.5 h-3.5"></i> เปิดกล้อง
                 </button>
-                <button onclick="useDemoPhoto()" class="py-2 px-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-medium flex items-center justify-center gap-1.5 transition">
+                <button onclick="useDemoPhoto()" class="py-2 px-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-medium flex items-center justify-center gap-1.5 transition">
                   <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ภาพจำลอง
                 </button>
                 <label class="py-2 px-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition">
@@ -1716,14 +1864,13 @@
             </div>
           </div>
 
-          <!-- Step 3: Check-in / Check-out Main Action Bar -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
             ${!todayRec ? (
               gpsState.status === 'ready' && !gpsState.inRange ? `
                 <div class="space-y-3">
                   <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
                     <i data-lucide="shield-ban" class="w-4 h-4 shrink-0"></i>
-                    <span>ระบบบล็อกการลงเวลา เนื่องจากพิกัดปัจจุบันอยู่นอกรัศมี ${DB.settings.radius} เมตรจากบริษัท (ห่าง ${gpsState.distance.toLocaleString()} เมตร)</span>
+                    <span>ระบบบล็อกการลงเวลา เนื่องจากพิกัดปัจจุบันอยู่นอกรัศมี ${DB.settings.radius} เมตรจาก ${esc(DB.settings.companyName)} (ห่าง ${gpsState.distance.toLocaleString()} เมตร)</span>
                   </div>
                   <button disabled class="w-full py-4 rounded-xl bg-slate-200 text-slate-400 font-bold text-base flex items-center justify-center gap-2.5 cursor-not-allowed">
                     <i data-lucide="lock" class="w-5 h-5"></i> ไม่สามารถบันทึกเวลาเข้างานได้ (อยู่นอกพื้นที่)
@@ -1739,7 +1886,7 @@
                 <div class="space-y-3">
                   <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
                     <i data-lucide="shield-ban" class="w-4 h-4 shrink-0"></i>
-                    <span>ระบบบล็อกการลงเวลาออกงาน เนื่องจากพิกัดปัจจุบันอยู่นอกรัศมี ${DB.settings.radius} เมตรจากบริษัท (ห่าง ${gpsState.distance.toLocaleString()} เมตร)</span>
+                    <span>ระบบบล็อกการลงเวลาออกงาน เนื่องจากพิกัดปัจจุบันอยู่นอกรัศมี ${DB.settings.radius} เมตร (ห่าง ${gpsState.distance.toLocaleString()} เมตร)</span>
                   </div>
                   <button disabled class="w-full py-4 rounded-xl bg-slate-200 text-slate-400 font-bold text-base flex items-center justify-center gap-2.5 cursor-not-allowed">
                     <i data-lucide="lock" class="w-5 h-5"></i> ไม่สามารถบันทึกเวลาออกงานได้ (อยู่นอกพื้นที่)
@@ -1790,16 +1937,16 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label class="block text-sm font-medium text-slate-700 mb-1.5">วันที่คาดว่าจะมาสาย *</label>
-                  <input id="late-date" type="date" required value="${getDateStr(0)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                  <input id="late-date" type="date" required value="${getDateStr(0)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                 </div>
                 <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1.5">เวลาที่คาดว่าจะถึงบริษัท *</label>
-                  <input id="late-time" type="time" required value="09:30" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                  <label class="block text-sm font-medium text-slate-700 mb-1.5">เวลาที่คาดว่าจะถึงสถานที่ปฏิบัติงาน *</label>
+                  <input id="late-time" type="time" required value="09:30" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                 </div>
               </div>
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1.5">เหตุผลการมาสาย *</label>
-                <textarea id="late-reason" rows="3" required placeholder="ระบุเหตุผล เช่น การจราจรติดขัด, ฝนตกหนัก, มีธุระเร่งด่วนช่วงเช้า..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                <textarea id="late-reason" rows="3" required placeholder="ระบุเหตุผล เช่น การจราจรติดขัด, ฝนตกหนัก, มีธุระเร่งด่วนช่วงเช้า..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
               </div>
               <div class="pt-2">
                 <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow-md shadow-amber-200 flex items-center justify-center gap-2 transition">
@@ -1823,13 +1970,12 @@
 
       return `
         <div class="max-w-4xl mx-auto space-y-5">
-          <!-- Leave Quota Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             ${quotaCards.map(c => {
               const rem = Math.max(0, c.total - c.used);
               const pct = Math.min(100, Math.round((rem / c.total) * 100));
-              const barColors = { rose: 'bg-rose-500', amber: 'bg-amber-500', indigo: 'bg-teal-600' };
-              const bgColors = { rose: 'bg-rose-50 text-rose-600', amber: 'bg-amber-50 text-amber-600', indigo: 'bg-teal-50 text-teal-600' };
+              const barColors = { rose: 'bg-rose-500', amber: 'bg-amber-500', indigo: 'bg-indigo-600' };
+              const bgColors = { rose: 'bg-rose-50 text-rose-600', amber: 'bg-amber-50 text-amber-600', indigo: 'bg-indigo-50 text-indigo-600' };
               return `
                 <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
                   <div class="flex items-center justify-between mb-3">
@@ -1850,19 +1996,18 @@
             }).join('')}
           </div>
 
-          <!-- Leave Request Form -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-100 flex items-center justify-between">
               <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="file-plus-2" class="w-5 h-5 text-teal-600"></i> ยื่นแบบฟอร์มขออนุมัติลางานออนไลน์
+                <i data-lucide="file-plus-2" class="w-5 h-5 text-indigo-600"></i> ยื่นแบบฟอร์มขออนุมัติลางานออนไลน์
               </h2>
-              <span id="leave-days-count" class="px-3 py-1 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">1 วัน</span>
+              <span id="leave-days-count" class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700">1 วัน</span>
             </div>
             <form onsubmit="handleLeaveSubmit(event)" class="p-6 space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label class="block text-sm font-medium text-slate-700 mb-1.5">ประเภทการลา *</label>
-                  <select id="leave-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                  <select id="leave-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
                     <option value="sick">ลาป่วย (คงเหลือ ${q.sick.total - q.sick.used} วัน)</option>
                     <option value="personal">ลากิจ (คงเหลือ ${q.personal.total - q.personal.used} วัน)</option>
                     <option value="annual">ลาพักร้อน (คงเหลือ ${q.annual.total - q.annual.used} วัน)</option>
@@ -1870,17 +2015,17 @@
                 </div>
                 <div>
                   <label class="block text-sm font-medium text-slate-700 mb-1.5">ตั้งแต่วันที่ *</label>
-                  <input id="leave-start" type="date" required value="${getDateStr(1)}" onchange="updateLeaveDaysPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                  <input id="leave-start" type="date" required value="${getDateStr(1)}" onchange="updateLeaveDaysPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                 </div>
                 <div>
                   <label class="block text-sm font-medium text-slate-700 mb-1.5">ถึงวันที่ *</label>
-                  <input id="leave-end" type="date" required value="${getDateStr(1)}" onchange="updateLeaveDaysPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                  <input id="leave-end" type="date" required value="${getDateStr(1)}" onchange="updateLeaveDaysPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                 </div>
               </div>
 
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1.5">เหตุผลการลา *</label>
-                <textarea id="leave-reason" rows="3" required placeholder="ระบุรายละเอียดเหตุผลการลา..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                <textarea id="leave-reason" rows="3" required placeholder="ระบุรายละเอียดเหตุผลการลา..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
               </div>
 
               <div>
@@ -1890,7 +2035,7 @@
                     <i data-lucide="paperclip" class="w-4 h-4"></i> เลือกรูปภาพหลักฐาน
                     <input type="file" accept="image/*" class="hidden" onchange="handleLeaveAttachmentChange(event)">
                   </label>
-                  <button type="button" onclick="attachDemoCertificate()" class="px-4 py-2 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-xs font-medium text-teal-700 inline-flex items-center gap-1.5 transition">
+                  <button type="button" onclick="attachDemoCertificate()" class="px-4 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-medium text-indigo-700 inline-flex items-center gap-1.5 transition">
                     <i data-lucide="sparkles" class="w-4 h-4"></i> แนบใบรับรองแพทย์จำลอง
                   </button>
                 </div>
@@ -1900,7 +2045,7 @@
               </div>
 
               <div class="pt-2">
-                <button type="submit" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md shadow-teal-200 flex items-center justify-center gap-2 transition">
+                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition">
                   <i data-lucide="send" class="w-4 h-4"></i> ส่งคำขออนุมัติการลา
                 </button>
               </div>
@@ -1926,10 +2071,10 @@
       return `
         <div class="max-w-4xl mx-auto space-y-4">
           <div class="flex gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm w-fit">
-            <button onclick="historySubTab='attendance'; renderApp()" class="px-4 py-2 rounded-lg text-sm font-medium transition ${historySubTab === 'attendance' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+            <button onclick="historySubTab='attendance'; renderApp()" class="px-4 py-2 rounded-lg text-sm font-medium transition ${historySubTab === 'attendance' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
               ประวัติลงเวลา (${myAtt.length})
             </button>
-            <button onclick="historySubTab='requests'; renderApp()" class="px-4 py-2 rounded-lg text-sm font-medium transition ${historySubTab === 'requests' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+            <button onclick="historySubTab='requests'; renderApp()" class="px-4 py-2 rounded-lg text-sm font-medium transition ${historySubTab === 'requests' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
               สถานะใบลา & แจ้งสาย (${myLeaves.length + myLates.length})
             </button>
           </div>
@@ -1951,7 +2096,7 @@
                     ${myAtt.length === 0 ? `<tr><td colspan="5" class="py-8 text-center text-slate-400">ยังไม่มีประวัติการลงเวลา</td></tr>` : myAtt.map(a => `
                       <tr class="hover:bg-slate-50/80 transition">
                         <td class="py-3.5 px-4 font-medium text-slate-800">${formatThaiDate(a.date)}</td>
-                        <td class="py-3.5 px-4 font-mono text-teal-700 font-semibold">${a.checkIn} น.</td>
+                        <td class="py-3.5 px-4 font-mono text-indigo-700 font-semibold">${a.checkIn} น.</td>
                         <td class="py-3.5 px-4 font-mono text-slate-600">${a.checkOut ? a.checkOut + ' น.' : '-'}</td>
                         <td class="py-3.5 px-4">
                           <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${a.status === 'ontime' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
@@ -1959,8 +2104,8 @@
                           </span>
                         </td>
                         <td class="py-3.5 px-4 text-right">
-                          <button onclick="inspectAttendanceRecord('${a.id}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold transition">
-                            <i data-lucide="eye" class="w-3.5 h-3.5"></i> ดูภาพ/GPS
+                          <button onclick="inspectAttendanceRecord('${a.id}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ดูภาพ/Google Maps
                           </button>
                         </td>
                       </tr>
@@ -1972,7 +2117,7 @@
           ` : `
             <div class="space-y-4">
               <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2"><i data-lucide="calendar-off" class="w-4 h-4 text-teal-600"></i> ประวัติการยื่นใบลา</h3>
+                <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2"><i data-lucide="calendar-off" class="w-4 h-4 text-indigo-600"></i> ประวัติการยื่นใบลา</h3>
                 <div class="space-y-3">
                   ${myLeaves.length === 0 ? `<p class="text-sm text-slate-400 text-center py-4">ยังไม่มีประวัติการลางาน</p>` : myLeaves.map(l => `
                     <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2040,7 +2185,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="text-xl font-bold text-slate-900">แดชบอร์ดภาพรวมฝ่ายบุคคล (HR Dashboard)</h1>
-              <p class="text-xs text-slate-500 mt-0.5">ข้อมูลสถิติแบบเรียลไทม์ประจำ${formatFullThaiDate(new Date())}</p>
+              <p class="text-xs text-slate-500 mt-0.5">${esc(DB.settings.companyName)} • ประจำ${formatFullThaiDate(new Date())}</p>
             </div>
             <button onclick="exportAttendanceCSV()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
               <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> ส่งออกรายงานสรุปเวลา (CSV / Excel)
@@ -2051,7 +2196,7 @@
             <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
               <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
                 <span>พนักงานทั้งหมด</span>
-                <i data-lucide="users" class="w-4 h-4 text-teal-600"></i>
+                <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
               </div>
               <div class="text-2xl font-bold text-slate-900 mt-2 font-mono">${totalEmp} <span class="text-xs font-normal text-slate-400">คน</span></div>
             </div>
@@ -2076,12 +2221,12 @@
               </div>
               <div class="text-2xl font-bold text-blue-600 mt-2 font-mono">${leaveTodayCount} <span class="text-xs font-normal text-slate-400">คน</span></div>
             </div>
-            <div onclick="activeTab='approvals'; renderApp()" class="bg-teal-600 rounded-2xl p-4 shadow-sm text-white cursor-pointer hover:bg-teal-700 transition col-span-2 sm:col-span-1">
-              <div class="flex items-center justify-between text-teal-100 text-xs font-medium">
+            <div onclick="activeTab='approvals'; renderApp()" class="bg-indigo-600 rounded-2xl p-4 shadow-sm text-white cursor-pointer hover:bg-indigo-700 transition col-span-2 sm:col-span-1">
+              <div class="flex items-center justify-between text-indigo-100 text-xs font-medium">
                 <span>คำขอรออนุมัติ</span>
                 <i data-lucide="bell-ring" class="w-4 h-4"></i>
               </div>
-              <div class="text-2xl font-bold mt-2 font-mono">${pendingCount} <span class="text-xs font-normal text-teal-200">รายการ →</span></div>
+              <div class="text-2xl font-bold mt-2 font-mono">${pendingCount} <span class="text-xs font-normal text-indigo-200">รายการ →</span></div>
             </div>
           </div>
 
@@ -2105,7 +2250,7 @@
               <h3 class="text-sm font-bold text-slate-800">รายการลงเวลาล่าสุดของพนักงานทั้งหมด</h3>
               <div class="relative w-full sm:w-64">
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                <input type="text" value="${esc(searchQuery)}" oninput="searchQuery=this.value; renderApp()" placeholder="ค้นหาชื่อพนักงาน หรือ วันที่..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 outline-none">
+                <input type="text" value="${esc(searchQuery)}" oninput="searchQuery=this.value; renderApp()" placeholder="ค้นหาชื่อพนักงาน หรือ วันที่..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
             </div>
             <div class="overflow-x-auto">
@@ -2143,8 +2288,8 @@
                         </td>
                         <td class="py-3 px-4 text-xs text-slate-500">ห่าง ${a.distance} ม.</td>
                         <td class="py-3 px-4 text-right">
-                          <button onclick="inspectAttendanceRecord('${a.id}')" class="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold inline-flex items-center gap-1 transition">
-                            <i data-lucide="camera" class="w-3.5 h-3.5"></i> ดูรูป/พิกัด
+                          <button onclick="inspectAttendanceRecord('${a.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold inline-flex items-center gap-1 transition">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ดูรูป/Google Maps
                           </button>
                         </td>
                       </tr>
@@ -2171,14 +2316,14 @@
               <p class="text-xs text-slate-500">ตรวจสอบคำขอลาออนไลน์และรายการแจ้งมาสายของพนักงานแบบเรียลไทม์</p>
             </div>
             <div class="flex gap-1.5 bg-white p-1 rounded-xl border border-slate-200 shadow-sm w-fit">
-              <button onclick="approvalFilter='pending'; renderApp()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${approvalFilter === 'pending' ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">รออนุมัติ</button>
-              <button onclick="approvalFilter='all'; renderApp()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${approvalFilter === 'all' ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">ทั้งหมด</button>
+              <button onclick="approvalFilter='pending'; renderApp()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${approvalFilter === 'pending' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">รออนุมัติ</button>
+              <button onclick="approvalFilter='all'; renderApp()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${approvalFilter === 'all' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}">ทั้งหมด</button>
             </div>
           </div>
 
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
             <h2 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <i data-lucide="calendar-check" class="w-4 h-4 text-teal-600"></i> คำขออนุมัติลางาน (${leavesList.length} รายการ)
+              <i data-lucide="calendar-check" class="w-4 h-4 text-indigo-600"></i> คำขออนุมัติลางาน (${leavesList.length} รายการ)
             </h2>
             <div class="space-y-3">
               ${leavesList.length === 0 ? `
@@ -2192,7 +2337,7 @@
                       <div class="flex items-center gap-2 flex-wrap">
                         <span class="font-bold text-slate-900 text-sm">${esc(emp ? emp.name : 'ไม่ระบุ')}</span>
                         <span class="text-xs text-slate-500">(${esc(emp ? emp.department : '-')})</span>
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">${leaveTypeMap[lv.type]} ${lv.days} วัน</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700">${leaveTypeMap[lv.type]} ${lv.days} วัน</span>
                         ${lv.status === 'approved' ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">อนุมัติแล้ว</span>' : lv.status === 'rejected' ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">ไม่อนุมัติ</span>' : '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">รออนุมัติ</span>'}
                       </div>
                       <p class="text-xs text-slate-700 font-medium">
@@ -2241,7 +2386,7 @@
                       <p class="text-xs text-slate-600 mt-1">เหตุผล: ${esc(n.reason)}</p>
                     </div>
                     ${n.status === 'pending' ? `
-                      <button onclick="acknowledgeLateNotice('${n.id}')" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm self-start sm:self-center">
+                      <button onclick="acknowledgeLateNotice('${n.id}')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm self-start sm:self-center">
                         <i data-lucide="check-check" class="w-3.5 h-3.5"></i> รับทราบแล้ว
                       </button>
                     ` : `<span class="text-xs font-semibold text-blue-600">รับทราบแล้ว ✓</span>`}
@@ -2255,16 +2400,18 @@
     }
 
     function renderAdminManage() {
+      const settingsMapUrl = getGoogleMapsEmbedUrl(DB.settings.lat, DB.settings.lng, 16);
+      const settingsExternalUrl = getGoogleMapsDirectionsUrl(DB.settings.lat, DB.settings.lng);
+
       return `
         <div class="max-w-5xl mx-auto space-y-6">
-          <!-- Employee Management Card -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 class="text-base font-bold text-slate-900">จัดการข้อมูลพนักงานและสิทธิ์การใช้งาน</h2>
                 <p class="text-xs text-slate-500">ทั้งหมด ${DB.users.length} บัญชีในระบบ</p>
               </div>
-              <button onclick="openEmployeeModal()" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition">
+              <button onclick="openEmployeeModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition">
                 <i data-lucide="user-plus" class="w-4 h-4"></i> เพิ่มพนักงานใหม่
               </button>
             </div>
@@ -2304,7 +2451,7 @@
                         ${u.quota.sick.total - u.quota.sick.used} / ${u.quota.personal.total - u.quota.personal.used} / ${u.quota.annual.total - u.quota.annual.used} วัน
                       </td>
                       <td class="py-3 px-4 text-right whitespace-nowrap">
-                        <button onclick="openEmployeeModal('${u.id}')" class="p-1.5 rounded-lg text-slate-500 hover:bg-teal-50 hover:text-teal-600 transition" title="แก้ไข">
+                        <button onclick="openEmployeeModal('${u.id}')" class="p-1.5 rounded-lg text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 transition" title="แก้ไข">
                           <i data-lucide="pencil" class="w-4 h-4"></i>
                         </button>
                         <button onclick="deleteEmployee('${u.id}')" class="p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition" title="ลบ">
@@ -2318,60 +2465,71 @@
             </div>
           </div>
 
-          <!-- Geofence Settings Card -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
               <div>
                 <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <i data-lucide="map-pinned" class="w-5 h-5 text-teal-600"></i> ตั้งค่าพิกัดบริษัท (Geofencing) และเวลาทำงาน
+                  <i data-lucide="map-pinned" class="w-5 h-5 text-indigo-600"></i> ตั้งค่าพิกัดสถานที่ปฏิบัติงาน (Google Maps Geofencing)
                 </h2>
-                <p class="text-xs text-slate-500 mt-0.5">กำหนดจุดศูนย์กลางและรัศมีที่อนุญาตให้พนักงานกดลงเวลาเข้า-ออกงานได้</p>
+                <p class="text-xs text-slate-500 mt-0.5">ค่าเริ่มต้นตั้งอยู่ที่ มหาวิทยาลัยนอร์ทกรุงเทพ วิทยาเขตสะพานใหม่ (13.896268, 100.614368)</p>
               </div>
-              <div class="flex flex-wrap gap-2 self-start">
-                <button type="button" onclick="setKUBangkhenPreset()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5 transition">
-                  <i data-lucide="building-2" class="w-4 h-4"></i> ม.เกษตรฯ บางเขน
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="setNBUSaphanMaiLocation()" class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold inline-flex items-center gap-1.5 transition">
+                  <i data-lucide="graduation-cap" class="w-4 h-4"></i> พิกัด ม.นอร์ทกรุงเทพ สะพานใหม่
                 </button>
-                <button type="button" onclick="useMyLocationForCompany()" class="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-semibold inline-flex items-center gap-1.5 transition">
+                <button type="button" onclick="useMyLocationForCompany()" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold inline-flex items-center gap-1.5 transition">
                   <i data-lucide="locate-fixed" class="w-4 h-4"></i> ใช้พิกัดปัจจุบันของฉัน
                 </button>
               </div>
             </div>
+
+            <div class="rounded-xl overflow-hidden border border-slate-200 mb-5 bg-slate-100">
+              <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="map" class="w-4 h-4 text-rose-600"></i> ตัวอย่างตำแหน่งปักหมุดบน Google Maps
+                </span>
+                <a href="${settingsExternalUrl}" target="_blank" rel="noopener" class="text-indigo-600 hover:underline font-medium inline-flex items-center gap-1">
+                  เปิดใน Google Maps <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                </a>
+              </div>
+              <iframe id="admin-settings-map-iframe" src="${settingsMapUrl}" class="w-full h-56 border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+
             <form onsubmit="saveGeofenceSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="sm:col-span-2 lg:col-span-3">
                 <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อองค์กร / สถานที่ปฏิบัติงาน</label>
-                <input id="set-company" type="text" required value="${esc(DB.settings.companyName)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="set-company" type="text" required value="${esc(DB.settings.companyName)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">ละติจูด (Latitude)</label>
-                <input id="set-lat" type="number" step="0.000001" required value="${DB.settings.lat}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="set-lat" type="number" step="0.000001" required value="${DB.settings.lat}" onchange="updateSettingsMapPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">ลองจิจูด (Longitude)</label>
-                <input id="set-lng" type="number" step="0.000001" required value="${DB.settings.lng}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="set-lng" type="number" step="0.000001" required value="${DB.settings.lng}" onchange="updateSettingsMapPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">รัศมีที่อนุญาต (เมตร)</label>
-                <input id="set-radius" type="number" min="20" max="5000" required value="${DB.settings.radius}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="set-radius" type="number" min="20" max="5000" required value="${DB.settings.radius}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">เวลาเข้างานปกติ (หลังเวลานี้ถือว่าสาย)</label>
-                <input id="set-start" type="time" required value="${DB.settings.workStart}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-teal-500 outline-none">
+                <input id="set-start" type="time" required value="${DB.settings.workStart}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div class="sm:col-span-2 flex items-end justify-end">
-                <button type="submit" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold shadow-sm transition">
+                <button type="submit" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
                   บันทึกการตั้งค่าพิกัด
                 </button>
               </div>
             </form>
           </div>
 
-          <!-- Admin Password Change Card -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
             <div class="mb-4">
               <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="key-round" class="w-5 h-5 text-blue-600"></i> เปลี่ยนรหัสผ่านผู้ดูแลระบบ / หัวหน้างาน (Admin Security)
               </h2>
-              <p class="text-xs text-slate-500 mt-0.5">ใช้สำหรับยืนยันตัวตนทุกครั้งที่เข้าสู่ระบบฝั่งหัวหน้างาน / ฝ่ายบุคคล</p>
+              <p class="text-xs text-slate-500 mt-0.5">ใช้สำหรับยืนยันตัวตนทุกครั้งที่เข้าสู่ระบบหรือสลับมาฝั่งหัวหน้างาน / ฝ่ายบุคคล</p>
             </div>
             <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -2428,7 +2586,7 @@
           datasets: [
             { label: 'ตรงเวลา', data: ontimeData, backgroundColor: '#10b981', borderRadius: 6 },
             { label: 'มาสาย', data: lateData, backgroundColor: '#f59e0b', borderRadius: 6 },
-            { label: 'ลางาน', data: leaveData, backgroundColor: '#14b8a6', borderRadius: 6 }
+            { label: 'ลางาน', data: leaveData, backgroundColor: '#6366f1', borderRadius: 6 }
           ]
         },
         options: {
@@ -2508,11 +2666,10 @@
 
       return `
         <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
-          <!-- Desktop Sidebar -->
           <aside class="hidden lg:flex lg:flex-col w-64 bg-white border-r border-slate-200 fixed inset-y-0 left-0 z-30">
             <div class="p-5 border-b border-slate-100 flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl ${isAdmin ? 'bg-blue-600 shadow-blue-200' : 'bg-teal-600 shadow-teal-200'} text-white flex items-center justify-center shadow-md">
-                <i data-lucide="${isAdmin ? 'shield-check' : 'map-pin-check'}" class="w-5 h-5"></i>
+              <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+                <i data-lucide="map-pin-check" class="w-5 h-5"></i>
               </div>
               <div>
                 <div class="font-bold text-slate-900 leading-tight">SmartTime HR</div>
@@ -2522,7 +2679,7 @@
 
             <nav class="flex-1 p-3 space-y-1">
               ${navItems.map(item => `
-                <button onclick="switchTab('${item.id}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${activeTab === item.id ? 'bg-teal-50 text-teal-700 font-semibold' : 'text-slate-600 hover:bg-slate-50'}">
+                <button onclick="switchTab('${item.id}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${activeTab === item.id ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-600 hover:bg-slate-50'}">
                   <span class="flex items-center gap-3">
                     <i data-lucide="${item.icon}" class="w-4 h-4"></i> ${item.label}
                   </span>
@@ -2531,7 +2688,6 @@
               `).join('')}
             </nav>
 
-            <!-- User Profile Footer -->
             <div class="p-4 border-t border-slate-100 space-y-3">
               <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-full ${currentUser.avatarColor} text-white text-xs font-bold flex items-center justify-center shrink-0">${currentUser.avatarText}</div>
@@ -2546,27 +2702,31 @@
             </div>
           </aside>
 
-          <!-- Main Content Area -->
           <div class="flex-1 lg:pl-64 flex flex-col min-h-screen pb-20 lg:pb-6">
             <header class="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg ${isAdmin ? 'bg-blue-600' : 'bg-teal-600'} text-white flex items-center justify-center lg:hidden shrink-0">
-                  <i data-lucide="${isAdmin ? 'shield-check' : 'map-pin-check'}" class="w-4 h-4"></i>
+              <div class="flex items-center gap-2 lg:hidden">
+                <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                  <i data-lucide="map-pin-check" class="w-4 h-4"></i>
                 </div>
-                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border ${isAdmin ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-teal-50 border-teal-200 text-teal-700'}">
-                  <i data-lucide="${isAdmin ? 'shield-check' : 'user-check'}" class="w-4 h-4 shrink-0"></i>
-                  <span class="text-xs font-semibold">
-                    ${isAdmin ? 'ระบบหัวหน้างาน / ฝ่ายบุคคล (HR)' : 'ระบบพนักงาน (Employee)'}
-                  </span>
-                </div>
+                <span class="font-bold text-slate-900 text-sm">SmartTime</span>
+              </div>
+
+              <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <span class="hidden md:inline text-[11px] font-semibold text-slate-500 px-2">สลับบทบาท:</span>
+                <button onclick="loginAsDemo('employee')" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${!isAdmin ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+                  <i data-lucide="user" class="w-3.5 h-3.5"></i> พนักงาน
+                </button>
+                <button onclick="loginAsDemo('admin')" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${isAdmin ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+                  <i data-lucide="${isAdmin ? 'shield-check' : 'lock'}" class="w-3.5 h-3.5"></i> HR / หัวหน้า
+                </button>
               </div>
 
               <div class="flex items-center gap-2">
                 <button onclick="resetDemoData()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition" title="รีเซ็ตข้อมูลเดโม">
                   <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">รีเซ็ตข้อมูลเดโม</span>
                 </button>
-                <button onclick="logout()" class="lg:hidden px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-semibold inline-flex items-center gap-1" title="ออกจากระบบ">
-                  <i data-lucide="log-out" class="w-3.5 h-3.5"></i> ออก
+                <button onclick="logout()" class="lg:hidden p-2 rounded-xl text-slate-500 hover:bg-rose-50 hover:text-rose-600" title="ออกจากระบบ">
+                  <i data-lucide="log-out" class="w-4 h-4"></i>
                 </button>
               </div>
             </header>
@@ -2576,10 +2736,9 @@
             </main>
           </div>
 
-          <!-- Mobile Bottom Navigation Bar -->
           <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-2 py-1.5 flex justify-around items-center shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
             ${navItems.map(item => `
-              <button onclick="switchTab('${item.id}')" class="flex flex-col items-center justify-center py-1 px-2 rounded-xl min-w-[64px] relative transition ${activeTab === item.id ? 'text-teal-600 font-semibold' : 'text-slate-500'}">
+              <button onclick="switchTab('${item.id}')" class="flex flex-col items-center justify-center py-1 px-2 rounded-xl min-w-[64px] relative transition ${activeTab === item.id ? 'text-indigo-600 font-semibold' : 'text-slate-500'}">
                 <i data-lucide="${item.icon}" class="w-5 h-5 mb-0.5"></i>
                 <span class="text-[11px] leading-tight">${item.label}</span>
                 ${item.badge ? `<span class="absolute top-0.5 right-2 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">${item.badge}</span>` : ''}
@@ -2605,19 +2764,14 @@
 
     function renderApp() {
       const appEl = document.getElementById('app');
-      if (!appEl) return;
-
-      // Security Guard: Prevent rendering Admin dashboard if not verified by password
       if (currentUser && currentUser.role === 'admin' && !isAdminUnlocked) {
         currentUser = null;
       }
-
       if (!currentUser) {
         appEl.innerHTML = renderAuthScreen();
       } else {
         appEl.innerHTML = renderMainShell();
       }
-
       lucide.createIcons();
 
       if (currentUser && currentUser.role === 'admin' && activeTab === 'dashboard') {
@@ -2628,7 +2782,6 @@
       }
     }
 
-    // Boot application on window load
     window.onload = function () {
       renderApp();
     };
