@@ -80,7 +80,7 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
 
-  <!-- Global Modal Container -->https://docs.google.com/spreadsheets/d/1LQXrCkOHlIDRI930pGguqbvPBTPeYEZhQbByGlgOxk0/edit?usp=sharing
+  <!-- Global Modal Container -->
   <div id="modal-root" class="fixed inset-0 z-[90] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto"></div>
 
   <!-- Main App Root -->
@@ -91,6 +91,23 @@
        1. CONSTANTS, UTILITIES & INITIAL DATA
        ========================================================================== */
     const STORAGE_KEY = 'smart_attendance_hr_prod_v1_nbu';
+
+    // ใส่ Web App URL ที่ได้จาก Google Apps Script ตรงนี้
+    const GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycbzQEzC0b8oA6zMKbv0x5FQzK-Fc4b5QyW60A6H1yNu_g_5iu0jnEyYmsZ33zsPQBZ1Z/exec';
+
+    async function syncToGoogleSheet(action, data) {
+      if (!GOOGLE_SHEET_URL || GOOGLE_SHEET_URL.includes('ใส่_ID_ของคุณ')) return;
+      try {
+        await fetch(GOOGLE_SHEET_URL, {
+          method: 'POST',
+          mode: 'no-cors', // ป้องกันปัญหา CORS จาก Google Apps Script
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, data })
+        });
+      } catch (err) {
+        console.error('Google Sheet Sync Error:', err);
+      }
+    }
 
     const NBU_SAPHANMAI = {
       name: 'มหาวิทยาลัยนอร์ทกรุงเทพ วิทยาเขตสะพานใหม่',
@@ -676,6 +693,11 @@
 
       DB.attendance.unshift(record);
       saveDB();
+      syncToGoogleSheet('checkin', {
+        ...record,
+        userName: currentUser.name,
+        department: currentUser.department
+      });
       cameraState.photoDataUrl = null;
       showToast(`บันทึกเวลาเข้างานสำเร็จ (${timeStr} น.) - ${isLate ? 'มาสาย' : 'ตรงเวลา'}`, 'success');
       renderApp();
@@ -702,6 +724,11 @@
         cameraState.photoDataUrl = null;
       }
       saveDB();
+      syncToGoogleSheet('checkout', {
+        ...todayRec,
+        userName: currentUser.name,
+        department: currentUser.department
+      });
       showToast(`บันทึกเวลาออกงานสำเร็จ (${timeStr} น.) ขอบคุณสำหรับการทำงานวันนี้!`, 'success');
       renderApp();
     }
@@ -725,6 +752,16 @@
         createdAt
       });
       saveDB();
+      syncToGoogleSheet('late_notice', {
+        id: DB.lateNotices[0].id,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        department: currentUser.department,
+        date,
+        expectedTime,
+        reason,
+        createdAt
+      });
       showToast('ส่งแจ้งเตือนการมาสายไปยังหัวหน้างาน/HR เรียบร้อยแล้ว', 'success');
       activeTab = 'history';
       historySubTab = 'requests';
@@ -794,6 +831,18 @@
         createdAt: getDateStr(0)
       });
       saveDB();
+      syncToGoogleSheet('leave', {
+        id: DB.leaves[0].id,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        department: currentUser.department,
+        type,
+        startDate,
+        endDate,
+        days,
+        reason,
+        createdAt: getDateStr(0)
+      });
       leaveAttachmentPreview = null;
       showToast('ยื่นคำขอลาออนไลน์สำเร็จ! รอหัวหน้างาน/HR พิจารณา', 'success');
       activeTab = 'history';
@@ -820,6 +869,10 @@
         showToast(`ไม่อนุมัติใบลาของ ${emp ? emp.name : ''}`, 'warning');
       }
       saveDB();
+      syncToGoogleSheet('leave_status', {
+        id: lv.id,
+        status: decision
+      });
       renderApp();
     }
 
@@ -828,6 +881,9 @@
       if (!n) return;
       n.status = 'acknowledged';
       saveDB();
+      syncToGoogleSheet('late_ack', {
+        id: n.id
+      });
       showToast('บันทึกรับทราบการแจ้งมาสายเรียบร้อย', 'success');
       renderApp();
     }
