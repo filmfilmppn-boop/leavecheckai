@@ -92,20 +92,55 @@
        ========================================================================== */
     const STORAGE_KEY = 'smart_attendance_hr_prod_v1_nbu';
 
-    // ใส่ Web App URL ที่ได้จาก Google Apps Script ตรงนี้
-    const GOOGLE_SHEET_URL = 'https://script.google.com/macros/library/d/1k6pup2u5pEzE3JL_6czROx6fRm3_p2JrKtdYqKaPUYsw5oS_4bOihhPG/3';
+    // URL ของ Web App ที่เชื่อมกับ Google Sheet
+    const GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycbzNgxrCf71rhk9-6KBhpLJVokQz00drF-V19KyBaEUUHjT1T6H-TXXmw5ttjI_q3Gdh/exec';
 
-    async function syncToGoogleSheet(action, data) {
-      if (!GOOGLE_SHEET_URL || GOOGLE_SHEET_URL.includes('ใส่_ID_ของคุณ')) return;
+    let isSyncingFromCloud = false;
+
+    // ฟังก์ชันส่งข้อมูลทั้งหมดขึ้น Google Sheet
+    async function syncToGoogleSheet(action = 'save_all', data = null) {
+      if (!GOOGLE_SHEET_URL) return;
       try {
         await fetch(GOOGLE_SHEET_URL, {
           method: 'POST',
-          mode: 'no-cors', // ป้องกันปัญหา CORS จาก Google Apps Script
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, data })
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'save_all', db: DB })
         });
       } catch (err) {
-        console.error('Google Sheet Sync Error:', err);
+        console.error('Cloud Save Error:', err);
+      }
+    }
+
+    // ฟังก์ชันดึงข้อมูลล่าสุดจาก Google Sheet ลงมาที่หน้าเว็บ
+    async function loadFromCloud(isAutoRefresh = false) {
+      if (!GOOGLE_SHEET_URL || isSyncingFromCloud) return;
+      isSyncingFromCloud = true;
+      try {
+        const res = await fetch(GOOGLE_SHEET_URL + '?t=' + Date.now());
+        if (!res.ok) return;
+        const cloudData = await res.json();
+        if (cloudData && Array.isArray(cloudData.users) && cloudData.settings) {
+          const oldStr = JSON.stringify(DB);
+          const newStr = JSON.stringify(cloudData);
+          if (oldStr !== newStr) {
+            DB = cloudData;
+            localStorage.setItem(STORAGE_KEY, newStr);
+            if (currentUser) {
+              const updatedUser = getUserById(currentUser.id);
+              if (updatedUser) currentUser = updatedUser;
+            }
+            // รีเฟรชหน้าจอเมื่อมีข้อมูลเปลี่ยน (ยกเว้นตอนกำลังพิมพ์ในช่อง input)
+            const activeTag = document.activeElement ? document.activeElement.tagName : '';
+            if (!isAutoRefresh || (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT')) {
+              renderApp();
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Cloud Load Error:', err);
+      } finally {
+        isSyncingFromCloud = false;
       }
     }
 
@@ -275,6 +310,8 @@
     function saveDB(data = DB) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        // ซิงก์ขึ้นคลาวด์ทันทีทุกครั้งที่มีการเปลี่ยนแปลงข้อมูล
+        syncToGoogleSheet('save_all', data);
       } catch (err) {
         showToast('พื้นที่จัดเก็บในเบราว์เซอร์เต็ม กรุณาลบข้อมูลเก่าบางส่วน', 'error');
       }
@@ -2382,8 +2419,10 @@
       }
     }
 
-    window.onload = function () {
+    window.onload = async function () {
       renderApp();
+      await loadFromCloud(false);
+      setInterval(() => loadFromCloud(true), 10000);
     };
   </script>
 </body>
