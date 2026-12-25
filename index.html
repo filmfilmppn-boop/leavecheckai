@@ -130,7 +130,6 @@
               const updatedUser = getUserById(currentUser.id);
               if (updatedUser) currentUser = updatedUser;
             }
-            // รีเฟรชหน้าจอเมื่อมีข้อมูลเปลี่ยน (ยกเว้นตอนกำลังพิมพ์ในช่อง input)
             const activeTag = document.activeElement ? document.activeElement.tagName : '';
             if (!isAutoRefresh || (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT')) {
               renderApp();
@@ -150,7 +149,6 @@
       lng: 100.614368
     };
 
-    // Helper: Safely refresh Lucide icons
     function refreshIcons() {
       if (window.lucide && typeof window.lucide.createIcons === 'function') {
         window.lucide.createIcons();
@@ -179,7 +177,6 @@
       return `วัน${days[dateObj.getDay()]}ที่ ${dateObj.getDate()} ${months[dateObj.getMonth()]} พ.ศ. ${dateObj.getFullYear() + 543}`;
     }
 
-    // Haversine formula to compute distance in meters between two coordinates
     function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const toRad = deg => (deg * Math.PI) / 180;
@@ -310,7 +307,6 @@
     function saveDB(data = DB) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-        // ซิงก์ขึ้นคลาวด์ทันทีทุกครั้งที่มีการเปลี่ยนแปลงข้อมูล
         syncToGoogleSheet('save_all', data);
       } catch (err) {
         showToast('พื้นที่จัดเก็บในเบราว์เซอร์เต็ม กรุณาลบข้อมูลเก่าบางส่วน', 'error');
@@ -542,6 +538,11 @@
       const department = document.getElementById('reg-dept').value.trim();
       const position = document.getElementById('reg-pos').value.trim();
 
+      if (role === 'admin' && DB.users.some(u => u.role === 'admin')) {
+        showToast('มีบัญชีแอดมินอยู่ในระบบแล้ว สามารถลงทะเบียนได้เฉพาะตำแหน่งพนักงาน', 'error');
+        return;
+      }
+
       if (DB.users.some(u => u.email.toLowerCase() === email)) {
         showToast('อีเมลนี้ถูกใช้งานในระบบแล้ว', 'error');
         return;
@@ -549,19 +550,19 @@
 
       const colors = ['bg-indigo-600', 'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-sky-600'];
       const newUser = {
-        id: (role === 'admin' ? 'hr-' : 'emp-') + Date.now(),
+        id: (role === 'admin' ? 'admin-' : 'emp-') + Date.now(),
         name,
         email,
         password,
-        role,
-        department: department || (role === 'admin' ? 'ฝ่ายทรัพยากรบุคคล (HR)' : 'ฝ่ายปฏิบัติการ'),
-        position: position || (role === 'admin' ? 'ผู้ดูแลระบบ / HR' : 'พนักงานทั่วไป'),
+        role: role === 'admin' ? 'admin' : 'employee',
+        department: department || (role === 'admin' ? 'ผู้ดูแลระบบ' : 'ฝ่ายปฏิบัติการ'),
+        position: position || (role === 'admin' ? 'แอดมิน' : 'พนักงานทั่วไป'),
         avatarText: name.substring(0, 2),
         avatarColor: colors[DB.users.length % colors.length],
         quota: { sick: { total: 30, used: 0 }, personal: { total: 6, used: 0 }, annual: { total: 10, used: 0 } }
       };
 
-      if (role === 'admin') {
+      if (newUser.role === 'admin') {
         DB.settings.adminPassword = password;
         isAdminUnlocked = true;
         activeTab = 'dashboard';
@@ -799,7 +800,7 @@
         reason,
         createdAt
       });
-      showToast('ส่งแจ้งเตือนการมาสายไปยังหัวหน้างาน/HR เรียบร้อยแล้ว', 'success');
+      showToast('ส่งแจ้งเตือนการมาสายไปยังแอดมินเรียบร้อยแล้ว', 'success');
       activeTab = 'history';
       historySubTab = 'requests';
       renderApp();
@@ -881,14 +882,14 @@
         createdAt: getDateStr(0)
       });
       leaveAttachmentPreview = null;
-      showToast('ยื่นคำขอลาออนไลน์สำเร็จ! รอหัวหน้างาน/HR พิจารณา', 'success');
+      showToast('ยื่นคำขอลาออนไลน์สำเร็จ! รอแอดมินพิจารณา', 'success');
       activeTab = 'history';
       historySubTab = 'requests';
       renderApp();
     }
 
     /* ==========================================================================
-       7. ADMIN / HR ACTIONS
+       7. ADMIN ACTIONS
        ========================================================================== */
     function handleLeaveAction(leaveId, decision) {
       const lv = DB.leaves.find(l => l.id === leaveId);
@@ -927,6 +928,8 @@
 
     function openEmployeeModal(empId = null) {
       const emp = empId ? getUserById(empId) : null;
+      const existingAdmin = DB.users.find(u => u.role === 'admin' && (!emp || u.id !== emp.id));
+
       openModal(`
         <div class="p-6">
           <div class="flex items-center justify-between mb-4">
@@ -946,15 +949,15 @@
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">สิทธิ์การใช้งาน *</label>
                 <select id="m-emp-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
-                  <option value="employee" ${emp && emp.role === 'employee' ? 'selected' : ''}>พนักงาน (Employee)</option>
-                  <option value="admin" ${emp && emp.role === 'admin' ? 'selected' : ''}>หัวหน้างาน / HR (Admin)</option>
+                  <option value="employee" ${!emp || emp.role === 'employee' ? 'selected' : ''}>พนักงาน (Employee)</option>
+                  ${!existingAdmin ? `<option value="admin" ${emp && emp.role === 'admin' ? 'selected' : ''}>แอดมิน (Admin)</option>` : ''}
                 </select>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">แผนก</label>
-                <input id="m-emp-dept" type="text" value="${emp ? esc(emp.department) : ''}" placeholder="เช่น ฝ่ายบุคคล" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input id="m-emp-dept" type="text" value="${emp ? esc(emp.department) : ''}" placeholder="เช่น ฝ่ายปฏิบัติการ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
               </div>
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">ตำแหน่ง</label>
@@ -978,9 +981,14 @@
       e.preventDefault();
       const name = document.getElementById('m-emp-name').value.trim();
       const email = document.getElementById('m-emp-email').value.trim().toLowerCase();
-      const role = document.getElementById('m-emp-role').value;
-      const department = document.getElementById('m-emp-dept').value.trim() || 'ฝ่ายปฏิบัติการ';
-      const position = document.getElementById('m-emp-pos').value.trim() || 'พนักงาน';
+      const role = document.getElementById('m-emp-role').value === 'admin' ? 'admin' : 'employee';
+      const department = document.getElementById('m-emp-dept').value.trim() || (role === 'admin' ? 'ผู้ดูแลระบบ' : 'ฝ่ายปฏิบัติการ');
+      const position = document.getElementById('m-emp-pos').value.trim() || (role === 'admin' ? 'แอดมิน' : 'พนักงาน');
+
+      if (role === 'admin' && DB.users.some(u => u.role === 'admin' && u.id !== empId)) {
+        showToast('มีบัญชีแอดมินอยู่ในระบบแล้ว', 'error');
+        return;
+      }
 
       if (empId) {
         const emp = getUserById(empId);
@@ -1001,7 +1009,7 @@
         const initialPwd = document.getElementById('m-emp-pwd').value;
         const colors = ['bg-indigo-600', 'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600'];
         DB.users.push({
-          id: (role === 'admin' ? 'hr-' : 'emp-') + Date.now(),
+          id: (role === 'admin' ? 'admin-' : 'emp-') + Date.now(),
           name,
           email,
           password: initialPwd,
@@ -1101,7 +1109,7 @@
       });
       saveDB();
       e.target.reset();
-      showToast('เปลี่ยนรหัสผ่านหัวหน้างาน / HR เรียบร้อยแล้ว!', 'success');
+      showToast('เปลี่ยนรหัสผ่านแอดมินเรียบร้อยแล้ว!', 'success');
     }
 
     function useMyLocationForCompany() {
@@ -1239,6 +1247,7 @@
        ========================================================================== */
     function renderAuthScreen() {
       const hasUsers = DB.users.length > 0;
+      const hasAdmin = DB.users.some(u => u.role === 'admin');
       return `
         <div class="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-blue-50 flex flex-col justify-center items-center p-4">
           <div class="max-w-md w-full">
@@ -1258,7 +1267,7 @@
                 <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
                 <div>
                   <p class="font-semibold">เริ่มต้นใช้งานครั้งแรก</p>
-                  <p class="text-indigo-700 mt-0.5">กรุณาลงทะเบียนสร้างบัญชีผู้ใช้งานแรก (สามารถเลือกสิทธิ์เป็นหัวหน้างาน / HR หรือพนักงานได้)</p>
+                  <p class="text-indigo-700 mt-0.5">กรุณาลงทะเบียนสร้างบัญชีผู้ใช้งานแรก (สามารถเลือกสิทธิ์เป็นแอดมินหรือพนักงานได้)</p>
                 </div>
               </div>
             ` : ''}
@@ -1317,18 +1326,19 @@
                     <div>
                       <label class="block text-sm font-medium text-slate-700 mb-1">บทบาทผู้ใช้งาน *</label>
                       <select id="reg-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
-                        <option value="employee" ${hasUsers ? 'selected' : ''}>พนักงาน (Employee)</option>
-                        <option value="admin" ${!hasUsers ? 'selected' : ''}>หัวหน้างาน / HR (Admin)</option>
+                        <option value="employee" ${hasAdmin ? 'selected' : ''}>พนักงาน (Employee)</option>
+                        ${!hasAdmin ? `<option value="admin" ${!hasUsers ? 'selected' : ''}>แอดมิน (Admin)</option>` : ''}
                       </select>
+                      ${hasAdmin ? `<p class="text-[11px] text-slate-500 mt-1">ระบบมีแอดมินแล้ว จึงเปิดให้ลงทะเบียนได้เฉพาะตำแหน่งพนักงาน</p>` : ''}
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                       <div>
                         <label class="block text-sm font-medium text-slate-700 mb-1">แผนก</label>
-                        <input id="reg-dept" type="text" placeholder="ฝ่ายไอที / HR" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <input id="reg-dept" type="text" placeholder="ฝ่ายไอที / ปฏิบัติการ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                       </div>
                       <div>
                         <label class="block text-sm font-medium text-slate-700 mb-1">ตำแหน่ง</label>
-                        <input id="reg-pos" type="text" placeholder="พนักงาน / ผู้จัดการ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <input id="reg-pos" type="text" placeholder="พนักงาน / แอดมิน" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
                       </div>
                     </div>
                     <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
@@ -1573,7 +1583,7 @@
                 </div>
                 <div>
                   <h2 class="text-lg font-bold text-slate-900">แจ้งการมาสายล่วงหน้า</h2>
-                  <p class="text-xs text-slate-500">ส่งข้อมูลแจ้งเตือนหัวหน้างานและฝ่ายบุคคล (HR) เพื่อช่วยวางแผนการทำงาน</p>
+                  <p class="text-xs text-slate-500">ส่งข้อมูลแจ้งเตือนแอดมินเพื่อช่วยวางแผนการทำงาน</p>
                 </div>
               </div>
             </div>
@@ -1705,7 +1715,7 @@
       const statusBadge = s => {
         if (s === 'approved') return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">อนุมัติแล้ว</span>';
         if (s === 'rejected') return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">ไม่อนุมัติ</span>';
-        if (s === 'acknowledged') return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">HR รับทราบแล้ว</span>';
+        if (s === 'acknowledged') return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">แอดมินรับทราบแล้ว</span>';
         return '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">รออนุมัติ</span>';
       };
 
@@ -1804,7 +1814,7 @@
     }
 
     /* ==========================================================================
-       10. VIEW RENDERERS: ADMIN / HR SCREENS
+       10. VIEW RENDERERS: ADMIN SCREENS
        ========================================================================== */
     function renderAdminDashboard() {
       const today = getDateStr(0);
@@ -1825,7 +1835,7 @@
         <div class="space-y-5 max-w-6xl mx-auto">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="text-xl font-bold text-slate-900">แดชบอร์ดภาพรวมฝ่ายบุคคล (HR Dashboard)</h1>
+              <h1 class="text-xl font-bold text-slate-900">แดชบอร์ดภาพรวมแอดมิน (Admin Dashboard)</h1>
               <p class="text-xs text-slate-500 mt-0.5">${esc(DB.settings.companyName)} • ประจำ${formatFullThaiDate(new Date())}</p>
             </div>
             <button onclick="exportAttendanceCSV()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
@@ -2085,7 +2095,7 @@
                       </td>
                       <td class="py-3 px-4">
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${u.role === 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'}">
-                          ${u.role === 'admin' ? 'Admin / HR' : 'Employee'}
+                          ${u.role === 'admin' ? 'Admin' : 'Employee'}
                         </span>
                       </td>
                       <td class="py-3 px-4 font-mono text-xs text-slate-600">
@@ -2168,9 +2178,9 @@
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
             <div class="mb-4">
               <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="key-round" class="w-5 h-5 text-blue-600"></i> เปลี่ยนรหัสผ่านผู้ดูแลระบบ / หัวหน้างาน (Admin Security)
+                <i data-lucide="key-round" class="w-5 h-5 text-blue-600"></i> เปลี่ยนรหัสผ่านแอดมิน (Admin Security)
               </h2>
-              <p class="text-xs text-slate-500 mt-0.5">ใช้สำหรับยืนยันตัวตนเมื่อเข้าสู่ระบบผู้ดูแล / ฝ่ายบุคคล</p>
+              <p class="text-xs text-slate-500 mt-0.5">ใช้สำหรับยืนยันตัวตนเมื่อเข้าสู่ระบบผู้ดูแล (แอดมิน)</p>
             </div>
             <form onsubmit="handleChangeAdminPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -2197,7 +2207,7 @@
     }
 
     /* ==========================================================================
-       11. CHART.JS RENDERING FOR HR DASHBOARD
+       11. CHART.JS RENDERING FOR ADMIN DASHBOARD
        ========================================================================== */
     function initDashboardCharts() {
       const weeklyCanvas = document.getElementById('weeklyChart');
@@ -2314,7 +2324,7 @@
               </div>
               <div>
                 <div class="font-bold text-slate-900 leading-tight">SmartTime HR</div>
-                <div class="text-[11px] text-slate-500">${isAdmin ? 'ระบบผู้ดูแล / ฝ่ายบุคคล' : 'ระบบพนักงาน'}</div>
+                <div class="text-[11px] text-slate-500">${isAdmin ? 'ระบบแอดมิน' : 'ระบบพนักงาน'}</div>
               </div>
             </div>
 
@@ -2360,7 +2370,7 @@
               <div class="flex items-center gap-2 ml-auto">
                 <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium">
                   <i data-lucide="${isAdmin ? 'shield-check' : 'user'}" class="w-3.5 h-3.5 text-indigo-600"></i>
-                  ${esc(currentUser.name)} (${isAdmin ? 'HR / Admin' : 'พนักงาน'})
+                  ${esc(currentUser.name)} (${isAdmin ? 'Admin' : 'พนักงาน'})
                 </span>
                 <button onclick="logout()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-medium inline-flex items-center gap-1.5 transition">
                   <i data-lucide="log-out" class="w-3.5 h-3.5"></i> <span>ออกจากระบบ</span>
